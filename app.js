@@ -1932,6 +1932,10 @@ if (window.HARU_BETA_OK) {
   };
   $("imp").onclick = () => $("impf").click();
   let commitLocalBackup = null, readLocalBackup = null;
+  function snapshotEntries(keys, values, excluded) {
+    if (keys.length !== values.length) throw Error("snapshot length");
+    return keys.flatMap((key, i) => key === excluded ? [] : [[key, values[i]]]);
+  }
   const backupPhotoId = (id, i) => (i ? id + "_" + i : id);
   const backupThumbs = (r) => [r.thumb, ...(Array.isArray(r.more) ? r.more : [])].slice(0, PMAX);
   const backupDay = (value) =>
@@ -1971,9 +1975,9 @@ if (window.HARU_BETA_OK) {
     button.disabled = true;
     button.textContent = "사진을 모으는 중…";
     try {
-      let localCopy = null;
-      // Fall back to the previous screen-state export if the snapshot read fails.
-      try { localCopy = readLocalBackup ? await readLocalBackup() : null; } catch (_) { localCopy = null; }
+      // Local exports must use a committed snapshot; never silently export stale UI state.
+      const localCopy = readLocalBackup ? await readLocalBackup() : null;
+      if (LOCAL && !localCopy) throw Error("snapshot unavailable");
       const backup = { ...(localCopy ? localCopy.records : S), backupVersion: 2, createdAt: new Date().toISOString(), photos: [] };
       let small = 0;
       for (const r of backup.records) {
@@ -2020,7 +2024,7 @@ if (window.HARU_BETA_OK) {
         $("frm").querySelector(".go").textContent = "백업하기";
       }
     } catch (_) {
-      toast("사진을 읽지 못해 백업을 중단했습니다. 잠시 후 다시 시도해 주세요.");
+      toast("저장된 기록이나 사진을 읽지 못해 백업을 중단했습니다. 기존 기록은 그대로입니다. 잠시 후 다시 시도해 주세요.");
     } finally {
       button.disabled = false;
       button.textContent = label;
@@ -8539,7 +8543,8 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
           t = d.transaction("kv", m);
           q = f(t.objectStore("kv"));
         } catch (e) {
-          no({ code: "x" });
+          if (t) { try { t.abort(); } catch (_) {} }
+          no({ code: e && e.name === "QuotaExceededError" ? "quota_exceeded" : "x" });
           return;
         }
         t.oncomplete = () => ok(q && q.result);
@@ -8623,12 +8628,12 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
         try {
           const q = store.getAllKeys();
           q.onsuccess = () => {
-            const keys = q.result.filter(k => k !== "__beta_pre_restore__");
             const values = store.getAll();
             values.onsuccess = () => {
               try {
                 const allKeys = q.result;
-                store.put({snapshotVersion:1,createdAt:new Date().toISOString(), entries:keys.map(k=>[k,values.result[allKeys.indexOf(k)]])}, "__beta_pre_restore__");
+                const entries = snapshotEntries(allKeys, values.result, "__beta_pre_restore__");
+                store.put({snapshotVersion:1,createdAt:new Date().toISOString(), entries}, "__beta_pre_restore__");
                 for (const [name, id, v] of [...writes, ...rows]) {
                   const key = name + "/" + id;
                   if (v === null) store.delete(key); else store.put(v,key);
@@ -8680,7 +8685,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
             try {
               const keys = q.result;
               const snap = validateSnapshot(values.result[keys.indexOf(recoveryKey)]);
-              const current = keys.filter(k => k !== recoveryKey).map(k => [k,values.result[keys.indexOf(k)]]);
+              const current = snapshotEntries(keys, values.result, recoveryKey);
               validateSnapshot({createdAt:new Date().toISOString(),entries:current});
               store.clear();
               for (const [key,value] of snap.entries) store.put(value,key);
