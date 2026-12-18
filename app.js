@@ -1919,6 +1919,25 @@ if (window.HARU_BETA_OK) {
     x.id !== "." &&
     x.id !== "..";
 
+  // Standalone in-app confirmation; no native browser prompt.
+  function storageConfirm(message) {
+    return new Promise((resolve) => {
+      const dialog = document.createElement("dialog");
+      const text = document.createElement("p"); text.textContent = message;
+      const yes = document.createElement("button"), no = document.createElement("button");
+      yes.type = no.type = "button"; yes.textContent = "포함하기"; no.textContent = "제외하기";
+      let accepted = false;
+      yes.onclick = () => { accepted = true; dialog.close(); };
+      no.onclick = () => dialog.close();
+      dialog.addEventListener("close", () => { dialog.remove(); resolve(accepted); }, {once:true});
+      yes.className = "go";
+      const bar = document.createElement("div"), group = document.createElement("span");
+      bar.className = "row sp"; group.className = "row";
+      group.append(no, yes); bar.append(document.createElement("span"), group);
+      dialog.append(text, bar); document.body.append(dialog);
+      try { dialog.showModal(); no.focus(); } catch (_) { dialog.remove(); resolve(false); }
+    });
+  }
   $("json").onclick = async () => {
     if (!col) return toast("기록을 불러온 뒤 다시 시도해 주세요.");
     const button = $("json"),
@@ -1940,7 +1959,7 @@ if (window.HARU_BETA_OK) {
       }
       let spaceRaw = null;
       try { spaceRaw = localStorage.getItem("haruSpace:data:v1"); const sp = spaceRaw && JSON.parse(spaceRaw); if (!sp || !Array.isArray(sp.projects) || !sp.projects.some((p) => p && !p.sample)) spaceRaw = null; } catch (_) { spaceRaw = null; }
-      if (spaceRaw && confirm("하루 공간 평면도와 밑그림 사진도 함께 백업할까요?")) try {
+      if (spaceRaw && await storageConfirm("하루 공간 평면도와 밑그림 사진도 함께 백업할까요?")) try {
         const raw=spaceRaw;
         if(raw){const data=JSON.parse(raw), images={};
           const db=await new Promise((ok,no)=>{const q=indexedDB.open("haru-space",1);q.onupgradeneeded=()=>q.result.createObjectStore("img");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});
@@ -8494,11 +8513,17 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
         t.onerror = t.onabort = () =>
           no({ code: t.error && t.error.name === "QuotaExceededError" ? "quota_exceeded" : "x" });
       });
+    // Storage contract v1: read keys and values in one consistent transaction.
+    const readLocalPairs = () => new Promise((resolve, reject) => {
+      try {
+        const t = d.transaction("kv", "readonly"), store = t.objectStore("kv");
+        const keys = store.getAllKeys(), values = store.getAll();
+        t.oncomplete = () => resolve([keys.result, values.result]);
+        t.onabort = t.onerror = () => reject(t.error || Error("read"));
+      } catch (err) { reject(err); }
+    });
     try {
-      const [ks, vs] = await Promise.all([
-        tx("readonly", (o) => o.getAllKeys()),
-        tx("readonly", (o) => o.getAll()),
-      ]);
+      const [ks, vs] = await readLocalPairs();
       Object.keys(S).forEach((l) => (S[l] = []));
       ks.forEach((k, i) => {
         const j = k.indexOf("/"),
@@ -8553,7 +8578,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
             values.onsuccess = () => {
               try {
                 const allKeys = q.result;
-                store.put({createdAt:new Date().toISOString(), entries:keys.map(k=>[k,values.result[allKeys.indexOf(k)]])}, "__beta_pre_restore__");
+                store.put({snapshotVersion:1,createdAt:new Date().toISOString(), entries:keys.map(k=>[k,values.result[allKeys.indexOf(k)]])}, "__beta_pre_restore__");
                 for (const [name, id, v] of [...writes, ...rows]) {
                   const key = name + "/" + id;
                   if (v === null) store.delete(key); else store.put(v,key);
@@ -8580,7 +8605,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
     // state as the next recovery point in the same atomic transaction.
     const recoveryKey = "__beta_pre_restore__";
     const validateSnapshot = (snap) => {
-      if (!snap || !Array.isArray(snap.entries) || typeof snap.createdAt !== "string" ||
+      if (!snap || (snap.snapshotVersion !== undefined && snap.snapshotVersion !== 1) || !Array.isArray(snap.entries) || typeof snap.createdAt !== "string" ||
           !Number.isFinite(Date.parse(snap.createdAt))) throw Error("snapshot");
       const seen = new Set();
       for (const entry of snap.entries) {
@@ -8609,7 +8634,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
               validateSnapshot({createdAt:new Date().toISOString(),entries:current});
               store.clear();
               for (const [key,value] of snap.entries) store.put(value,key);
-              store.put({createdAt:new Date().toISOString(),entries:current},recoveryKey);
+              store.put({snapshotVersion:1,createdAt:new Date().toISOString(),entries:current},recoveryKey);
             } catch (_) { store.transaction.abort(); }
           };
         };
