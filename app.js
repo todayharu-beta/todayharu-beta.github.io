@@ -1987,7 +1987,9 @@ if (window.HARU_BETA_OK) {
     let small = 0,
       kept = 0,
       full = 0;
-    if (!data || typeof data !== "object" || (data.photos != null && !Array.isArray(data.photos)))
+    if (!data || typeof data !== "object" || Array.isArray(data) ||
+        (data.backupVersion != null && ![1,2].includes(data.backupVersion)) ||
+        (data.photos != null && !Array.isArray(data.photos)))
       throw Error();
     for (const photo of data.photos || []) {
       if (!backupId(photo) || !okImg(photo.src) || photos.has(photo.id)) throw Error();
@@ -8574,15 +8576,76 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
       rComp();
       draw();
     };
+    // Beta-only recovery: exact KV snapshot, not a merge. Keep the current
+    // state as the next recovery point in the same atomic transaction.
+    const recoveryKey = "__beta_pre_restore__";
+    const validateSnapshot = (snap) => {
+      if (!snap || !Array.isArray(snap.entries) || typeof snap.createdAt !== "string" ||
+          !Number.isFinite(Date.parse(snap.createdAt))) throw Error("snapshot");
+      const seen = new Set();
+      for (const entry of snap.entries) {
+        if (!Array.isArray(entry) || entry.length !== 2) throw Error("entry");
+        const [key, value] = entry;
+        if (typeof key !== "string" || key === recoveryKey || seen.has(key) ||
+            !value || typeof value !== "object" || Array.isArray(value)) throw Error("key");
+        const slash = key.indexOf("/");
+        if (slash < 1 || !backupId({id:key.slice(slash+1)}) ||
+            !(Object.hasOwn(S,key.slice(0,slash)) || key.slice(0,slash) === "photos")) throw Error("namespace");
+        if (key.startsWith("photos/") && !okImg(value.src)) throw Error("photo");
+        seen.add(key);
+      }
+      return snap;
+    };
+    const recover = async () => {
+      await tx("readwrite", (store) => {
+        const q = store.getAllKeys();
+        q.onsuccess = () => {
+          const values = store.getAll();
+          values.onsuccess = () => {
+            try {
+              const keys = q.result;
+              const snap = validateSnapshot(values.result[keys.indexOf(recoveryKey)]);
+              const current = keys.filter(k => k !== recoveryKey).map(k => [k,values.result[keys.indexOf(k)]]);
+              validateSnapshot({createdAt:new Date().toISOString(),entries:current});
+              store.clear();
+              for (const [key,value] of snap.entries) store.put(value,key);
+              store.put({createdAt:new Date().toISOString(),entries:current},recoveryKey);
+            } catch (_) { store.transaction.abort(); }
+          };
+        };
+      });
+    };
     const exportButton = document.createElement("button");
     exportButton.type="button"; exportButton.textContent="베타 복원 전 원본 내보내기";
     exportButton.addEventListener("click", async () => {
-      try { const snap=await tx("readonly",o=>o.get("__beta_pre_restore__"));
+      try { const snap=await tx("readonly",o=>o.get(recoveryKey));
         if (!snap) return toast("아직 복원 전 원본이 없습니다.");
         await dl("haru-beta-pre-restore.json",JSON.stringify(snap));
       } catch (_) { toast("원본 내보내기 실패"); }
     });
-    document.querySelector("#v-me .col")?.append(exportButton);
+    const recoverButton = document.createElement("button");
+    recoverButton.type="button"; recoverButton.textContent="베타 복원 전 상태로 되돌리기";
+    recoverButton.addEventListener("click", async () => {
+      try {
+        const snap = await tx("readonly",o=>o.get(recoveryKey));
+        if (!snap) return toast("아직 복원 전 원본이 없습니다.");
+        validateSnapshot(snap);
+        form("복원 전 상태로 되돌리기", [], {}, async () => {
+          const dlg = $("dlg"), buttons = $("frm").querySelectorAll("button");
+          const noCancel = e => e.preventDefault();
+          dlg.addEventListener("cancel",noCancel);
+          buttons.forEach(b=>b.disabled=true);
+          try { await recover(); location.reload(); return true; }
+          catch (_) { toast("되돌리지 못했습니다. 기존 기록은 유지됩니다."); return false; }
+          finally { buttons.forEach(b=>b.disabled=false); dlg.removeEventListener("cancel",noCancel); }
+        });
+        const summary = document.createElement("p");
+        summary.textContent = "복원 전 상태(저장 항목 " + snap.entries.length + "개)로 돌아갑니다. 현재 기록은 다음 복구 지점으로 보관됩니다. 화면 설정 등 별도 저장소는 변경하지 않습니다. 다른 베타 탭을 닫고 진행하세요.";
+        $("frm").querySelector("h2").after(summary);
+        $("frm").querySelector(".go").textContent="되돌리기";
+      } catch (_) { toast("복구 원본을 확인할 수 없습니다."); }
+    });
+    document.querySelector("#v-me .col")?.append(exportButton,recoverButton);
     LOCAL = true;
     $("lm").hidden = false;
     document.body.classList.add("local");
