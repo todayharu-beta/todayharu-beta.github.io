@@ -1931,7 +1931,7 @@ if (window.HARU_BETA_OK) {
     );
   };
   $("imp").onclick = () => $("impf").click();
-  let commitLocalBackup = null;
+  let commitLocalBackup = null, readLocalBackup = null;
   const backupPhotoId = (id, i) => (i ? id + "_" + i : id);
   const backupThumbs = (r) => [r.thumb, ...(Array.isArray(r.more) ? r.more : [])].slice(0, PMAX);
   const backupDay = (value) =>
@@ -1971,14 +1971,17 @@ if (window.HARU_BETA_OK) {
     button.disabled = true;
     button.textContent = "사진을 모으는 중…";
     try {
-      const backup = { ...S, backupVersion: 2, createdAt: new Date().toISOString(), photos: [] };
+      let localCopy = null;
+      // Fall back to the previous screen-state export if the snapshot read fails.
+      try { localCopy = readLocalBackup ? await readLocalBackup() : null; } catch (_) { localCopy = null; }
+      const backup = { ...(localCopy ? localCopy.records : S), backupVersion: 2, createdAt: new Date().toISOString(), photos: [] };
       let small = 0;
       for (const r of backup.records) {
         for (const [i, thumb] of backupThumbs(r).entries()) {
           if (!okImg(thumb)) continue;
           const id = backupPhotoId(r.id, i);
-          const snap = await col("photos").doc(id).get();
-          const src = snap.exists && snap.data().src;
+          const snap = localCopy ? null : await col("photos").doc(id).get();
+          const src = localCopy ? localCopy.photos.get(id)?.src : snap.exists && snap.data().src;
           if (okImg(src)) backup.photos.push({ id, src });
           else small++;
         }
@@ -2051,6 +2054,8 @@ if (window.HARU_BETA_OK) {
         if (name === "trips" && (!backupDay(item.start) || !backupDay(item.end) || item.end < item.start))
           throw Error();
         const { id, ...v } = item;
+        if (name === "spend" && typeof v.amt === "string" && /^-?\d+$/.test(v.amt.trim())) v.amt = Number(v.amt.trim());
+        if (name === "spend" && (!Number.isSafeInteger(v.amt) || v.amt === 0)) throw Error("amount");
         if (name === "records") {
           if (v.more != null && (!Array.isArray(v.more) || v.more.length >= PMAX)) throw Error();
           if ((v.thumb && !okImg(v.thumb)) || (v.more || []).some((x) => !okImg(x))) throw Error();
@@ -2095,8 +2100,10 @@ if (window.HARU_BETA_OK) {
       const data = JSON.parse(await file.text());
       batch = readBackup(data);
       batch.hasSpace = !!data.space43;
-    } catch (_) {
-      toast("파일 형식이나 기록이 올바르지 않습니다. 오늘 하루에서 받은 JSON 백업을 골라 주세요.");
+    } catch (err) {
+      toast(err && err.message === "amount"
+        ? "금액이 0원이거나 올바르지 않은 지출이 있어 불러오지 않았습니다. 기존 기록은 그대로입니다."
+        : "파일 형식이나 기록이 올바르지 않습니다. 오늘 하루에서 받은 JSON 백업을 골라 주세요.");
       return;
     }
     const { rows, writes, full, small, kept } = batch;
@@ -8554,7 +8561,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
       ks.forEach((k, i) => {
         const j = k.indexOf("/"),
           l = k.slice(0, j);
-        if (S[l]) S[l].push({ ...vs[i], id: k.slice(j + 1) });
+        if (Object.hasOwn(S, l)) S[l].push({ ...vs[i], id: k.slice(j + 1) });
       });
     } catch (_) {
       note("저장된 기록을 읽지 못했습니다. 페이지를 다시 열어 주세요.");
@@ -8589,6 +8596,23 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
         };
       },
     });
+    // Export from one committed IndexedDB snapshot, not mutable screen state.
+    readLocalBackup = async () => {
+      const [keys, values] = await readLocalPairs();
+      const records = Object.fromEntries(Object.keys(S).map(name => [name, []]));
+      const photos = new Map();
+      keys.forEach((key, i) => {
+        if (typeof key !== "string") throw Error("key");
+        if (key === "__beta_pre_restore__") return;
+        const slash = key.indexOf("/"), name = key.slice(0, slash), id = key.slice(slash + 1);
+        const value = values[i];
+        if (slash < 1 || !backupId({id}) || !value || typeof value !== "object" || Array.isArray(value)) throw Error("entry");
+        if (name === "photos") photos.set(id, value);
+        else if (Object.hasOwn(records, name)) records[name].push({...value, id});
+        // Unknown or retired namespaces are left in storage and skipped, so one stray key cannot block a backup.
+      });
+      return {records, photos};
+    };
     // Commit photographs and records together. The visible state changes once,
     // and only after IndexedDB confirms all writes have completed.
     commitLocalBackup = async (writes, rows) => {
