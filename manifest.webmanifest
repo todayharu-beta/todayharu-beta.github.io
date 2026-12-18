@@ -1,0 +1,38 @@
+{
+  "id": "./?beta=v060",
+  "name": "오늘 하루 개발 베타",
+  "short_name": "하루 베타",
+  "description": "하루 한 장씩 넘기는 일력에 기분과 한 줄 기록을 남기는 앱. 가입 없이 쓰고, 기록은 내 휴대폰에만 저장됩니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f7fc",
+  "theme_color": "#f4f7fc",
+  "categories": [
+    "lifestyle",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

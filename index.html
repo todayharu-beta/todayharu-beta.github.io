@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://script.google.com https://script.googleusercontent.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <title>오늘 하루</title>
+    <meta
+      name="claude:search"
+      content="매일 한 장씩 넘기는 일력 모양의 개인 기록 앱. 한 줄 일기와 사진, 기분, 일정과 할 일, 구글·카카오톡 캘린더, 오늘의 운세, 고민과 결정, 경력과 취미를 적고 월간 리포트로 돌아보고, 고른 일정과 기록만 이미지나 글로 공유한다. 겨울 풍경을 담은 일력에 큰 날짜와 이번 주를 보여 주는 화면. 다이어리, 일기장, 라이프로그, 무드 트래커."
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="하루 한 장씩 넘기는 일력에 기분과 한 줄 기록을 남기는 앱. 가입 없이 쓰고, 기록은 내 휴대폰에만 저장됩니다."
+    />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon-192.png" type="image/png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="오늘 하루" />
+    <link rel="stylesheet" href="./base.css" />
+    <link rel="stylesheet" href="./journal.css" />
+    <script src="./beta-config.js"></script>
+    <script src="./beta-guard.js"></script>
+    <script src="./theme.js"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="top">
+        <div class="topWrap">
+          <h1>
+            <a href="#today">
+              <svg width="38" height="38" viewBox="0 0 42 42" aria-hidden="true">
+                <g stroke="#ff993c" stroke-width="3.2" stroke-linecap="round">
+                  <path d="M21 3v4.5M8.5 8l3 3M3 20h4M34 20h5M31 11l3-3" />
+                </g>
+                <path fill="#ffbc38" d="M8 25C7 6 35 6 34 25Z" />
+                <g fill="#142e58">
+                  <circle cx="17" cy="19.8" r="1.45" />
+                  <circle cx="25" cy="19.8" r="1.45" />
+                </g>
+                <path
+                  d="M5 29q8-2.8 16 0t16 0m-27 6q5-2 11 0t11 0"
+                  fill="none"
+                  stroke="#3261e6"
+                  stroke-width="3.4"
+                  stroke-linecap="round"
+                />
+              </svg>
+              오늘 하루
+            </a>
+          </h1>
+          <nav aria-label="화면">
+            <a href="#today">
+              <svg
+                class="ic"
+                aria-hidden="true"
+                width="22"
+                height="22"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.85"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M4 10.3 12 3l8 7.3v9a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19.3Z M9 14q3 4.5 6 0"
+                />
+              </svg>
+              오늘
+            </a>
+            <a href="#days">
+              <svg
+                class="ic"
+                aria-hidden="true"
+                width="22"
+                height="22"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.85"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M5.5 5h13A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5 M8 3v4m8-4v4M3 10h18M8 14h1m3 0h1m3 0h.1M8 17h1m3 0h1"
+                />
+              </svg>
+              모아보기
+            </a>
+            <a href="#worries">
+              <svg
+                class="ic"
+                aria-hidden="true"
+                width="22"
+                height="22"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.85"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M19 17a7.7 7.7 0 0 0 2-5.2C21 7 17.1 3.5 12 3.5S3 7 3 11.8a7.6 7.6 0 0 0 1.8 4.9L4 21l4.7-1.5a10 10 0 0 0 10.3-2.5 M8 12h.1m3.9 0h.1m3.9 0h.1"
+                />
+              </svg>
+              고민
+            </a>
+            <a href="#me">
+              <svg
+                class="ic"
+                aria-hidden="true"
+                width="22"
+                height="22"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.85"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M16.2 7.5a4.2 4.2 0 1 1-8.4 0 4.2 4.2 0 0 1 8.4 0ZM4.5 20.5c.8-8 14.2-8 15 0Z" />
+              </svg>
+              나
+            </a>
+          </nav>
+          <div class="utils">
+            <button
+              type="button"
+              id="lm"
+              hidden
+              aria-label="이 기기에 저장 중, 백업 관리 열기"
+              title="백업 관리"
+            >
+              <svg
+                class="ic"
+                aria-hidden="true"
+                width="22"
+                height="22"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.85"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M6 3h11l3 3v12.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM9 3v5h6V3m-6 12 2 2 4-4"
+                />
+              </svg>
+              <span>이 기기에 저장 중</span>
+            </button>
+            <button
+              type="button"
+              data-cde
+              class="tools"
+              title="카드 순서와 보이기"
+              aria-label="카드 순서와 보이기"
+            >
+              <svg
+                class="ic"
+                aria-hidden="true"
+                width="22"
+                height="22"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.85"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M3 7h10m4 0h4M3 17h4m4 0h10M17.5 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm-6 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z"
+                />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
+      <p id="note" role="status" hidden></p>
+
+      <main>
+        <section id="v-today" class="two">
+          <div class="col">
+            <article class="sheet">
+              <div class="picture">
+                <button type="button" id="openMonth" aria-label="이번 달 모아보기">
+                  <span id="ym"></span>
+                  <svg
+                    class="ic"
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </button>
+                <div id="num"></div>
+                <div class="dateInfo">
+                  <p id="wd"></p>
+                  <p id="gj"></p>
+                </div>
+                <p id="age" hidden></p>
+                <button type="button" class="ed" data-nmo id="nmt" hidden>아기 이름 짓기</button>
+              </div>
+              <div id="week" role="group" aria-label="이번 주 날짜 선택"></div>
+              <p id="streak" hidden></p>
+            </article>
+            <div class="card" id="dailyPlans">
+              <div class="row sp">
+                <h2>
+                  <svg
+                    class="ic"
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M5.5 5h13A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5 M8 3v4m8-4v4M3 10h18M8 14h1m3 0h1m3 0h.1M8 17h1m3 0h1"
+                    />
+                  </svg>
+                  오늘 일정
+                </h2>
+                <button id="addplan">
+                  <svg
+                    class="ic"
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  추가
+                </button>
+              </div>
+              <div id="plans"></div>
+              <div class="row sp gst">
+                <p class="sub" id="gmsg" role="status">캘린더를 확인하는 중입니다.</p>
+                <button id="gre" hidden>새로고침</button>
+              </div>
+            </div>
+            <form class="card col" id="spf">
+              <div class="row sp">
+                <h2>
+                  <svg
+                    class="ic"
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M19 7V4.5q0-1-1-1L5 5.2a2 2 0 0 0-2 2.1v11A2 2 0 0 0 5 20h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2H3M21 11.5h-5a2 2 0 0 0 0 4h5"
+                    />
+                  </svg>
+                  오늘 쓴 돈
+                </h2>
+                <b id="sptot"></b>
+              </div>
+              <div class="row">
+                <input
+                  id="spa"
+                  inputmode="numeric"
+                  maxlength="12"
+                  placeholder="금액"
+                  aria-label="금액"
+                  style="flex:1 1 110px"
+                />
+                <input
+                  id="spm"
+                  maxlength="40"
+                  placeholder="어디에 썼나요?"
+                  aria-label="쓴 곳"
+                  style="flex:2 1 160px"
+                />
+                <button class="go">적기</button>
+              </div>
+              <div id="splist"></div>
+            </form>
+            <div class="card col" id="umb"></div>
+            <div class="card col" id="dd"></div>
+            <div class="card col" id="zhs" hidden></div>
+            <div class="card col" id="zoh" hidden></div>
+            <div class="card col" id="goal"></div>
+            <div id="due" class="col"></div>
+            <div id="past" class="col"></div>
+          </div>
+          <div class="col">
+            <div class="card col" id="zbb"></div>
+            <div class="card col" id="zfb"></div>
+            <div class="card col" id="ztn"></div>
+            <div class="card col" id="zgf"></div>
+            <div class="card col" id="zsx"></div>
+            <div class="card col" id="zns"></div>
+            <div class="card col" id="zpt"></div>
+            <div class="card col" id="zph"></div>
+            <div class="card col" id="zpw"></div>
+            <div class="card col" id="zpg"></div>
+            <div class="card col" id="zpm"></div>
+            <div class="card col" id="zpl"></div>
+            <div class="card col" id="zqt"></div>
+            <div class="card col" id="zqw"></div>
+            <div class="card col" id="zqq"></div>
+            <div class="card col" id="zrw"></div>
+            <div class="card col" id="zrt"></div>
+            <div class="card col" id="zrx"></div>
+            <div class="card col" id="wk"></div>
+            <div class="card col" id="menu"></div>
+            <div class="card col" id="alm"></div>
+            <div class="card col" id="tm"></div>
+            <form class="card col" id="comp">
+              <div class="row sp">
+                <h2>
+                  <svg
+                    class="ic"
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="m4 20 1.1-4.7L16.7 3.7a2.5 2.5 0 0 1 3.6 3.6L8.7 18.9 4 20ZM14 6.5l3.5 3.5M12 20h8"
+                    />
+                  </svg>
+                  오늘 한 줄
+                </h2>
+                <div class="row">
+                  <span class="sub" id="draftHint" role="status"></span>
+                  <button type="button" id="chooseKind" aria-expanded="false" aria-controls="tagArea">
+                    <span id="kindLabel">일상</span>
+                    <svg
+                      class="ic"
+                      aria-hidden="true"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="1.85"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div id="tagArea" class="col" hidden>
+                <div class="chips" id="kinds" role="group" aria-label="분류"></div>
+                <div id="kedit" class="box" hidden></div>
+                <div class="chips" id="hobs" role="group" aria-label="취미 선택" hidden></div>
+                <div class="chips" id="chl" role="group" aria-label="어느 아이" hidden></div>
+              </div>
+              <div class="faces" id="moods" role="group" aria-label="기분"></div>
+              <div class="writing">
+                <textarea
+                  id="text"
+                  rows="3"
+                  maxlength="2000"
+                  aria-label="기록 내용"
+                  placeholder="오늘 어떤 하루였나요?"
+                ></textarea>
+                <div class="row sp">
+                  <button id="inspire" type="button">
+                    <svg
+                      class="ic"
+                      aria-hidden="true"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="1.85"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M20 5v5h-5M4 19v-5h5M20 10A8.2 8.2 0 0 0 5 7M4 14a8.2 8.2 0 0 0 15 3" />
+                    </svg>
+                    다른 질문
+                  </button>
+                  <span id="length">0 / 2,000</span>
+                </div>
+              </div>
+              <div id="locationArea" class="col" hidden>
+                <input
+                  id="place"
+                  maxlength="60"
+                  aria-label="장소"
+                  placeholder="어디서? (선택, 예: 성수동 카페)"
+                />
+                <div class="chips pl" id="plc" role="group" aria-label="장소 고르기"></div>
+              </div>
+              <div id="prev" class="row" hidden>
+                <span id="pimgs" class="row"></span>
+                <button type="button" class="txt" id="unpic">사진 빼기</button>
+              </div>
+              <div class="row sp actionBar">
+                <div class="row">
+                  <button type="button" id="pic" aria-label="사진 넣기" title="사진 넣기">
+                    <svg
+                      class="ic"
+                      aria-hidden="true"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="1.85"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path
+                        d="M5.5 3.5h13a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2ZM3.5 17l4-4 3 3 5-5 5 5M10.5 8.7a1.7 1.7 0 1 1-3.4 0 1.7 1.7 0 1 1 3.4 0Z"
+                      />
+                    </svg>
+                    <span>사진</span>
+                  </button>
+                  <button type="button" id="cam" aria-label="바로 찍기" title="바로 찍기">
+                    <svg
+                      class="ic"
+                      aria-hidden="true"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="1.85"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path
+                        d="M4.5 6.8H7l1.7-2.9h6.6L17 6.8h2.5A2.5 2.5 0 0 1 22 9.3v8.1a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.4V9.3a2.5 2.5 0 0 1 2.5-2.5ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z"
+                      />
+                    </svg>
+                    <span>촬영</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="pin"
+                    aria-label="장소 입력"
+                    aria-controls="locationArea"
+                    aria-expanded="false"
+                  >
+                    <svg
+                      class="ic"
+                      aria-hidden="true"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="1.85"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path
+                        d="M19.5 10c0 5.1-7.5 11.5-7.5 11.5S4.5 15.1 4.5 10a7.5 7.5 0 1 1 15 0ZM14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"
+                      />
+                    </svg>
+                    <span>장소</span>
+                  </button>
+                </div>
+                <button class="go" id="save">
+                  <svg
+                    class="ic"
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="m4 12 5 5 11-11" />
+                  </svg>
+                  기록하기
+                </button>
+              </div>
+              <input type="file" id="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+              <input
+                type="file"
+                id="camf"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                hidden
+              />
+            </form>
+
+            <div class="card" id="journal">
+              <div class="row sp">
+                <h2>
+                  <svg
+                    class="ic"
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M12 6c-2.3-1.6-5.7-2-9-1v14c3.3-1 6.7-.6 9 1 2.3-1.6 5.7-2 9-1V5c-3.3-1-6.7-.6-9 1Zm0 0v14"
+                    />
+                  </svg>
+                  오늘 남긴 기록
+                  <span id="journalCount"></span>
+                </h2>
+                <button class="linkButton" id="goDays" type="button">
+                  모아보기
+                  <svg
+                    class="ic"
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </button>
+              </div>
+              <div id="trecs"></div>
+            </div>
+            <div id="fortune" class="card">
+              <div class="fx" id="fx"></div>
+              <details>
+                <summary>
+                  <svg
+                    class="ic"
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M10 4c1 5.5 2.5 7 8 8-5.5 1-7 2.5-8 8-1-5.5-2.5-7-8-8 5.5-1 7-2.5 8-8ZM19 2v5m-2.5-2.5h5"
+                    />
+                  </svg>
+                  오늘의 운세
+                  <svg
+                    class="ic"
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </summary>
+                <div class="luck" id="luck"></div>
+                <button type="button" data-fxo>사주 · 토정비결 · 궁합 보기</button>
+              </details>
+            </div>
+            <div class="viewOpts">
+              <button type="button" id="simpleToggle" aria-pressed="false">간단히 보기</button>
+              <button type="button" id="cedit" data-cde>카드 순서·보이기</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="v-days" class="two" hidden>
+          <div class="card">
+            <div class="row sp mv">
+              <button data-mv="-1" aria-label="이전 달"><svg class="ic" aria-hidden="true" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6" /></svg></button>
+              <h2 id="cym"></h2>
+              <button data-mv="1" aria-label="다음 달"><svg class="ic" aria-hidden="true" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg></button>
+            </div>
+            <div class="cal" id="cal"></div>
+            <div class="row sp" id="monthStats">
+              <p id="cnt"></p>
+              <button type="button" id="resetMonth">오늘로 이동</button>
+            </div>
+            <div class="strip" id="strip" aria-hidden="true"></div>
+            <p class="sub" style="margin-top:12px">칸 색은 기분, 빨간 점은 일정, 파란 점은 지출을 나타내요.</p>
+            <button class="go" id="shopen" style="width:100%;margin-top:12px">공유하기</button>
+          </div>
+          <div class="col">
+            <div class="card col">
+              <input type="search" id="q" placeholder="기록 찾기" aria-label="기록 찾기" />
+              <div class="chips" id="fil" role="group" aria-label="분류로 보기"></div>
+            </div>
+            <div class="card">
+              <div class="row sp">
+                <h2 id="dt" tabindex="-1"></h2>
+                <div class="row" id="dbtn">
+                  <button id="dplan">
+                    <svg
+                      class="ic"
+                      aria-hidden="true"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="1.85"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                    일정
+                  </button>
+                  <button id="drec">
+                    <svg
+                      class="ic"
+                      aria-hidden="true"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="1.85"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                    기록
+                  </button>
+                  <button type="button" id="dspend" aria-label="지출 추가">
+                    <svg
+                      class="ic"
+                      aria-hidden="true"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="1.85"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                    지출
+                  </button>
+                </div>
+              </div>
+              <div id="dlist"></div>
+            </div>
+            <div class="card">
+              <div class="row sp">
+                <h2>여행</h2>
+                <button id="addtrip">여행 추가</button>
+              </div>
+              <div id="tlist"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="v-worries" class="col" hidden>
+          <div class="card row sp">
+            <div>
+              <h2>고민 서랍</h2>
+              <p class="sub">적고, 정하고, 석 달 뒤에 다시 꺼내 봅니다.</p>
+            </div>
+            <button class="go" id="addw">고민 적기</button>
+          </div>
+          <div class="ws" id="wlist"></div>
+        </section>
+
+        <section id="v-me" class="two" hidden>
+          <div class="col">
+            <div class="card col">
+              <div class="row sp mv">
+                <button data-mv="-1" aria-label="이전 달"><svg class="ic" aria-hidden="true" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6" /></svg></button>
+                <h2 id="rym"></h2>
+                <button data-mv="1" aria-label="다음 달"><svg class="ic" aria-hidden="true" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg></button>
+              </div>
+              <div class="big" id="big"></div>
+              <div class="col" id="bars" style="gap:6px"></div>
+              <button class="go" id="mkrep">이달의 이야기 받기</button>
+              <p class="sub">누르면 이달의 기록 글이 Claude에게 전달되어 요약됩니다. 사진은 보내지 않습니다.</p>
+              <div class="ai" id="rep" hidden></div>
+            </div>
+            <div class="card col">
+              <h2 id="spt"></h2>
+              <div class="big" id="spbig"></div>
+              <div id="spl"></div>
+            </div>
+            <div class="card col">
+              <h2>설정</h2>
+              <label>
+                생일 (양력, 운세 계산용)
+                <input type="date" id="birth" min="1920-01-01" />
+              </label>
+              <label>
+                집 (‘집’ 버튼을 누르면 들어갈 주소나 이름)
+                <input id="home" maxlength="60" placeholder="예: 우리 집" />
+              </label>
+              <label>
+                우리 동네 (우산 알림용)
+                <input id="town" maxlength="40" placeholder="예: 송파구, 수원" />
+              </label>
+              <div class="row sp">
+                <p class="sub" id="locnow" style="flex:1 1 180px"></p>
+                <button type="button" id="gps">현재 위치 쓰기</button>
+              </div>
+              <div class="col" style="gap:6px">
+                <span style="font-weight:600">화면 모드</span>
+                <div class="chips" id="modes" role="group" aria-label="화면 모드">
+                  <button type="button" data-mode="">시스템 설정</button>
+                  <button type="button" data-mode="light">라이트</button>
+                  <button type="button" data-mode="dark">다크</button>
+                </div>
+              </div>
+              <div class="col" style="gap:6px">
+                <span style="font-weight:600">테마</span>
+                <div class="col" id="bgs" role="group" aria-label="테마" style="gap:8px"></div>
+                <label class="row" style="gap:10px">
+                  바탕색 직접 고르기
+                  <input type="color" id="bgc" aria-label="바탕색 직접 고르기" />
+                </label>
+              </div>
+              <div class="col" style="gap:6px">
+                <div class="row sp">
+                  <span style="font-weight:600">오늘 화면에 보일 것</span>
+                  <button type="button" data-cdt aria-pressed="false" aria-controls="cards">카드 편집</button>
+                </div>
+                <p class="sub" id="csum"></p>
+                <div id="cards" role="group" aria-label="오늘 화면 카드 순서와 보이기" hidden></div>
+                <p class="sub" id="chelp" hidden>
+                  화살표로 순서를 바꿉니다. ‘오늘 한 줄’과 ‘오늘 남긴 기록’은 항상 함께 보입니다.
+                </p>
+              </div>
+              <div class="col" id="kidbox" style="gap:6px">
+                <div class="row sp">
+                  <span style="font-weight:600">아이</span>
+                  <button type="button" id="addkid">아이 추가</button>
+                  <button type="button" data-nmo>이름 짓기</button>
+                </div>
+                <div id="klds"></div>
+                <p class="sub">
+                  일력에 생후 날수를 보여 주고, 공유할 때 이름을 ‘첫째’, ‘둘째’로 바꿔 내보냅니다. 한 명이면
+                  ‘아이’로 바꿉니다.
+                </p>
+              </div>
+              <div class="col" style="gap:6px">
+                <div class="row sp">
+                  <span style="font-weight:600">분류</span>
+                  <button type="button" id="kme" aria-pressed="false">분류 편집</button>
+                </div>
+                <p class="sub" id="klist"></p>
+                <div id="ukinds" hidden></div>
+                <p class="sub" id="khelp" hidden>
+                  일상과 취미는 고정이라 뺄 수 없습니다. 오늘 화면의 ‘+ 새 분류’로 더할 수 있고, 뺀 분류의
+                  기록은 그대로 남습니다.
+                </p>
+              </div>
+              <h3 id="dataTitle" tabindex="-1">내 기록 관리</h3>
+              <div id="exports" class="row">
+                <button id="csv">일기 CSV</button>
+                <button id="json">전체 백업</button>
+                <button id="imp">백업 불러오기</button>
+                <input type="file" id="impf" accept=".json,application/json" hidden />
+              </div>
+              <p class="sub">
+                글과 앱에 저장된 크기의 사진을 함께 담습니다. 예전 백업에 작은 사진만 있으면 그 크기로
+                복원됩니다.
+              </p>
+              <p class="sub" id="where"></p>
+              <p class="sub" id="backupInfo"></p>
+              <p class="sub" id="keys">
+                단축키: <kbd>N</kbd> 새 기록 · <kbd>/</kbd> 기록 찾기 · <kbd>1</kbd>–<kbd>4</kbd> 화면 이동
+              </p>
+              <p class="sub">
+                <a href="./privacy.html" style="color:inherit">개인정보처리방침</a>
+                · 문의 todayharu.app@gmail.com
+              </p>
+            </div>
+            <div class="card col" id="fbc">
+              <h2>의견 보내기</h2>
+              <p class="sub">
+                불편한 점, 고쳤으면 하는 점, 새 아이디어를 보내 주세요. 만든 사람에게 바로 전달됩니다.
+              </p>
+              <label>
+                종류
+                <select id="fbty">
+                  <option>버그 신고</option>
+                  <option>수정 요청</option>
+                  <option>아이디어</option>
+                </select>
+              </label>
+              <textarea
+                id="fbtx"
+                rows="4"
+                maxlength="3000"
+                aria-label="보낼 내용"
+                placeholder="어떤 화면에서 무엇이 불편했는지 적어 주세요"
+              ></textarea>
+              <input
+                id="fbrp"
+                maxlength="100"
+                aria-label="답장 받을 연락처 (선택)"
+                placeholder="답장 받을 연락처 (선택)"
+              />
+              <input
+                id="fbhp"
+                tabindex="-1"
+                autocomplete="off"
+                aria-hidden="true"
+                style="position:absolute;left:-9999px;width:1px;height:1px"
+              />
+              <button type="button" class="go" id="fbgo">보내기</button>
+              <p class="sub">적은 내용과 연락처만 전달되고, 앱에 남긴 기록은 보내지 않아요.</p>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card col">
+              <div class="row sp">
+                <h2>커리어</h2>
+                <button id="addjob">경력 추가</button>
+              </div>
+              <div id="jobs"></div>
+              <div class="box">
+                <h3>
+                  성과 기록
+                  <span id="cn"></span>
+                </h3>
+                <div id="crecs"></div>
+                <button class="go" id="mkcv" style="width:100%;margin-top:8px">
+                  경력기술서 문장으로 바꾸기
+                </button>
+                <div id="cv" hidden>
+                  <p class="ai" id="cvt" style="background:var(--paper);margin-top:10px"></p>
+                  <button id="cpy" style="background:var(--paper);margin-top:8px">복사하기</button>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="row sp">
+                <h2>취미</h2>
+                <button id="addhob">취미 추가</button>
+              </div>
+              <div id="hlist"></div>
+            </div>
+            <div class="card">
+              <h2 id="plt">다녀간 곳</h2>
+              <div id="plist"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="dlg"><form id="frm" method="dialog"></form></dialog>
+    <dialog id="cdlg" aria-labelledby="cdlgt">
+      <div class="col">
+        <div class="row sp">
+          <h2 id="cdlgt">오늘 화면 카드</h2>
+          <button type="button" data-cdx>닫기</button>
+        </div>
+        <div id="cards2" role="group" aria-label="오늘 화면 카드 순서와 보이기"></div>
+        <p class="sub">
+          화살표로 순서를 바꾸고, 오른쪽 버튼으로 보이거나 숨깁니다. ‘오늘 남긴 기록’은 항상 입력창 다음에
+          놓입니다.
+        </p>
+      </div>
+    </dialog>
+    <dialog id="zoom">
+      <img alt="기록 사진" />
+      <button id="zc" style="width:100%">닫기</button>
+    </dialog>
+
+    <dialog id="sh" aria-labelledby="sht">
+      <div class="col">
+        <div class="row sp">
+          <h2 id="sht">공유하기</h2>
+          <button type="button" data-sx="close">닫기</button>
+        </div>
+        <div class="row">
+          <label style="flex:1 1 150px">
+            시작 날짜
+            <input type="date" id="shdate" />
+          </label>
+          <div class="chips" id="shlen" role="group" aria-label="기간" style="align-self:end"></div>
+        </div>
+        <div>
+          <div class="row sp">
+            <p class="sub" id="shcnt" role="status"></p>
+            <button type="button" class="txt" data-sx="all">일정 모두 고르기</button>
+          </div>
+          <div id="shlist"></div>
+        </div>
+        <p class="sub">
+          ‘가리기’를 누르면 제목 대신 ‘일정 있음’으로 나갑니다. 진료나 면접 같은 일정은 처음부터 가려 둡니다.
+          고민은 공유되지 않습니다. 설정에 적은 아이 이름은 ‘첫째’, ‘둘째’로(한 명이면 ‘아이’로) 바꿔 나갑니다.
+        </p>
+        <p class="sub" id="shwarn" hidden></p>
+        <div id="shout" class="col">
+          <div class="row sp">
+            <div class="chips" id="shfmt" role="group" aria-label="형식"></div>
+            <button type="button" id="shph" data-sx="photo" aria-pressed="false">사진 넣기</button>
+          </div>
+          <h3 style="margin:0">이렇게 나갑니다</h3>
+          <img id="shimg" alt="공유할 이미지 미리보기" />
+          <textarea id="shtxt" rows="9" aria-label="공유할 글, 고칠 수 있습니다" hidden></textarea>
+          <p id="shhint" class="box" hidden></p>
+          <button type="button" class="go" data-sx="send" id="shsend" hidden>
+            카카오톡, 인스타그램으로 보내기
+          </button>
+          <button type="button" data-sx="go" id="shgo"></button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="tsh" aria-labelledby="tsht">
+      <div class="col">
+        <div class="row sp">
+          <h2 id="tsht">여행 공유하기</h2>
+          <button type="button" data-tsx="close">닫기</button>
+        </div>
+        <div class="row sp">
+          <span class="sub">넣을 것</span>
+          <div class="chips" id="tsopt" role="group" aria-label="이미지에 넣을 것"></div>
+        </div>
+        <h3 style="margin:0">이렇게 나갑니다</h3>
+        <img id="tsimg" alt="공유할 여행 계획 이미지 미리보기" />
+        <p id="tshint" class="box" hidden>
+          위 그림을 길게 누르고 ‘이미지 공유’를 고르면 카카오톡이나 인스타그램으로 바로 보낼 수 있습니다.
+        </p>
+        <button type="button" class="go" data-tsx="send" id="tssend" hidden>
+          카카오톡, 인스타그램으로 보내기
+        </button>
+        <button type="button" data-tsx="save" id="tssave">이미지 저장하기</button>
+        <button type="button" data-tsx="xlsx">엑셀로 내려받기</button>
+        <p class="sub">엑셀에는 일정, 준비물, 예산이 시트별로 들어가서 같이 가는 사람과 고쳐 쓰기 좋습니다.</p>
+      </div>
+    </dialog>
+    <dialog id="fxd" aria-labelledby="fxdt">
+      <div class="col">
+        <div class="row sp">
+          <h2 id="fxdt">운세 자세히</h2>
+          <button type="button" data-fxx>닫기</button>
+        </div>
+        <div class="chips" id="fxt" role="group" aria-label="보기"></div>
+        <div class="col" id="fxb"></div>
+      </div>
+    </dialog>
+    <dialog id="nmd" aria-labelledby="nmdt">
+      <div class="col">
+        <div class="row sp">
+          <h2 id="nmdt">아기 이름 짓기</h2>
+          <button type="button" data-nmx>닫기</button>
+        </div>
+        <div class="col" id="nmb"></div>
+      </div>
+    </dialog>
+    <dialog id="zbd" aria-labelledby="zbdt">
+      <div class="col">
+        <div class="row sp">
+          <h2 id="zbdt">응원팀 고르기</h2>
+          <button type="button" data-zbc>닫기</button>
+        </div>
+        <div class="col" id="zbdb" style="gap:10px"></div>
+      </div>
+    </dialog>
+    <dialog id="zfd" aria-labelledby="zfdt">
+      <div class="col">
+        <div class="row sp">
+          <h2 id="zfdt">축구 응원팀 고르기</h2>
+          <button type="button" data-zfc>닫기</button>
+        </div>
+        <div class="col" id="zfdb" style="gap:10px"></div>
+      </div>
+    </dialog>
+    <dialog id="zgd" aria-labelledby="zgdt">
+      <div class="col">
+        <h2 id="zgdt">스코어카드</h2>
+        <div class="col" id="zgdb" style="gap:10px"></div>
+      </div>
+    </dialog>
+    <input type="file" id="zbfile" accept="image/jpeg,image/png,image/webp" hidden />
+    <input type="file" id="zpfile" accept="image/jpeg,image/png,image/webp" hidden />
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
