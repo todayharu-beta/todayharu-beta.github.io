@@ -226,17 +226,43 @@ if (window.HARU_BETA_OK) {
         ? "저장 공간이 가득 찼습니다. 오래된 사진을 지워 주세요."
         : "저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.",
     );
-  const put = async (l, id, d) => {
+  // Ledger foundation v1: retain the existing spend collection and signed amounts.
+  // Legacy records are interpreted on read; no bulk migration or second ledger.
+  function ledgerView(id, row) {
+    const source = id.startsWith("hs_") ? "space" : id.startsWith("oh_") ? "couple" : "today";
+    return { version: 1, transactionId: id, source, kind: row.amt < 0 ? "refund" : "expense" };
+  }
+  function ledgerDuplicate(rows, id, row) {
+    return rows.some(x => x.id !== id && x.date === row.date && Number(x.amt) === row.amt);
+  }
+  const ledgerPending = new Set();
+  const put = async (l, id, d, restoring = false) => {
     if (!col) {
       toast("아직 저장소에 연결되지 않았습니다.");
       return false;
     }
+    let lock = null;
     try {
+      if (l === "spend" && !restoring) {
+        if (!backupDay(d.date) || !Number.isSafeInteger(d.amt) || d.amt === 0) {
+          toast("거래 날짜와 금액을 확인해 주세요."); return false;
+        }
+        lock = JSON.stringify([d.date, d.amt]);
+        if (ledgerPending.has(lock)) { lock = null; toast("같은 금액을 저장 중입니다."); return false; }
+        ledgerPending.add(lock);
+        const old = S.spend.find(x => x.id === id);
+        if ((!old || old.date !== d.date || Number(old.amt) !== d.amt) && ledgerDuplicate(S.spend, id, d)) {
+          if (!await storageConfirm("같은 날짜와 금액의 거래가 있습니다. 별도 거래로 저장할까요?", "별도 저장", "취소")) return false;
+        }
+        d = { ...d, ledger: ledgerView(id, d) };
+      }
       await col(l).doc(id).set(d);
       return true;
     } catch (e) {
       fail(e);
       return false;
+    } finally {
+      if (lock !== null) ledgerPending.delete(lock);
     }
   };
   const del = async (l, x) => {
@@ -247,7 +273,7 @@ if (window.HARU_BETA_OK) {
       toast(
         "지웠습니다.",
         "되돌리기",
-        () => put(l, id, d),
+        () => put(l, id, d, true),
         l === "records" && d.photo
           ? () =>
               [id, ...(Array.isArray(d.more) ? d.more : []).map((_, i) => id + "_" + (i + 1))].forEach((k) =>
@@ -1920,12 +1946,12 @@ if (window.HARU_BETA_OK) {
     x.id !== "..";
 
   // Standalone in-app confirmation; no native browser prompt.
-  function storageConfirm(message) {
+  function storageConfirm(message, yesLabel = "포함하기", noLabel = "제외하기") {
     return new Promise((resolve) => {
       const dialog = document.createElement("dialog");
       const text = document.createElement("p"); text.textContent = message;
       const yes = document.createElement("button"), no = document.createElement("button");
-      yes.type = no.type = "button"; yes.textContent = "포함하기"; no.textContent = "제외하기";
+      yes.type = no.type = "button"; yes.textContent = yesLabel; no.textContent = noLabel;
       let accepted = false;
       yes.onclick = () => { accepted = true; dialog.close(); };
       no.onclick = () => dialog.close();
