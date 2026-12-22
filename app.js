@@ -3,7 +3,7 @@ if (window.HARU_BETA_OK) {
   const $ = (i) => document.getElementById(i),
     esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
   const core = window.HaruCore;
-  const { S, PMAX, p2, ymd, pd, okImg, validateSnapshot } = core;
+  const { S, PMAX, p2, ymd, pd, okImg, isSpending, spendingAmount, spendingTotal, validateSnapshot } = core;
   const WD = "일월화수목금토",
     nice = (s) => {
       const d = pd(s);
@@ -765,7 +765,7 @@ if (window.HARU_BETA_OK) {
       '<p class="empty">오늘은 등록된 일정이 없어요.</p>';
     {
       const SP = spendOf(today);
-      $("sptot").textContent = SP.length ? "합계 " + won(SP.reduce((a, x) => a + (+x.amt || 0), 0)) : "";
+      $("sptot").textContent = SP.length ? "합계 " + won(spendingTotal(SP)) : "";
       $("splist").innerHTML =
         spendRows(SP) || '<p class="empty">쓴 돈을 적으면 이달 합계를 ‘나’ 화면에서 볼 수 있습니다.</p>';
     }
@@ -793,7 +793,7 @@ if (window.HARU_BETA_OK) {
           .join("")}</div>`,
     ).join("");
   }
-  const spendOf = (date) => S.spend.filter((x) => x.date === date).sort((a, b) => b.at - a.at);
+  const spendOf = (date) => S.spend.filter((x) => isSpending(x) && x.date === date).sort((a, b) => b.at - a.at);
   const spendRows = (SP) =>
     SP.map(
       (x) =>
@@ -802,7 +802,7 @@ if (window.HARU_BETA_OK) {
   function dateSpend(date) {
     const expenses = spendOf(date);
     if (!expenses.length) return "";
-    const total = expenses.reduce((n, x) => n + (+x.amt || 0), 0);
+    const total = spendingTotal(expenses);
     return (
       '<section class="day-spend" aria-label="이날 쓴 돈"><div class="row sp"><h3>쓴 돈</h3><b>합계 ' +
       esc(won(total)) +
@@ -845,12 +845,12 @@ if (window.HARU_BETA_OK) {
       const R = S.records
           .filter((r) => r.date >= tp.start && r.date <= tp.end)
           .sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at),
-        SP = S.spend.filter((x) => x.date >= tp.start && x.date <= tp.end),
+        SP = S.spend.filter((x) => isSpending(x) && x.date >= tp.start && x.date <= tp.end),
         pl = [...new Set(R.map((r) => (r.place || "").trim()).filter(Boolean))],
         ph = R.filter((r) => okImg(r.thumb)).length;
       $("dt").textContent = tp.name;
       $("dlist").innerHTML =
-        `<div class="box col" style="gap:8px;margin-top:12px"><p>${esc(nice(tp.start))} ~ ${esc(nice(tp.end))}, ${tDays(tp).length}일</p><p class="sub">기록 ${R.length}개, 사진 ${ph}장, 쓴 돈 ${esc(won(SP.reduce((a, x) => a + (+x.amt || 0), 0)))}</p>${pl.length ? `<p class="sub">다녀간 곳: ${esc(pl.join(", "))}</p>` : ""}<div class="row"><button class="go" data-ts="${esc(tp.id)}">이 여행 공유하기</button><button data-tx style="background:var(--paper)">닫기</button></div></div>` +
+        `<div class="box col" style="gap:8px;margin-top:12px"><p>${esc(nice(tp.start))} ~ ${esc(nice(tp.end))}, ${tDays(tp).length}일</p><p class="sub">기록 ${R.length}개, 사진 ${ph}장, 쓴 돈 ${esc(won(spendingTotal(SP)))}</p>${pl.length ? `<p class="sub">다녀간 곳: ${esc(pl.join(", "))}</p>` : ""}<div class="row"><button class="go" data-ts="${esc(tp.id)}">이 여행 공유하기</button><button data-tx style="background:var(--paper)">닫기</button></div></div>` +
         tPlanH(tp) +
         '<h3 style="margin:18px 0 0">이 기간의 기록</h3>' +
         (R.map((r) => recH(r, 1)).join("") || '<p class="empty">이 기간에 남긴 기록이 없습니다.</p>');
@@ -941,13 +941,13 @@ if (window.HARU_BETA_OK) {
         })
         .join("") || '<p class="empty">좋아하는 일을 추가하면 횟수를 세어 드립니다.</p>';
     {
-      const SP = S.spend.filter((x) => x.date.startsWith(mon)),
-        tot = SP.reduce((a, x) => a + (+x.amt || 0), 0),
+      const SP = S.spend.filter((x) => isSpending(x) && x.date.startsWith(mon)),
+        tot = spendingTotal(SP),
         nd = mon === today.slice(0, 7) ? pd(today).getDate() : mon < today.slice(0, 7) ? dim(mon) : 0,
         G2 = new Map();
       SP.forEach((x) => {
         const k = (x.memo || "").trim() || "메모 없음";
-        G2.set(k, (G2.get(k) || 0) + (+x.amt || 0));
+        G2.set(k, (G2.get(k) || 0) + spendingAmount(x));
       });
       $("spt").textContent = d.getMonth() + 1 + "월에 쓴 돈";
       $("spbig").innerHTML =
@@ -1971,7 +1971,7 @@ if (window.HARU_BETA_OK) {
       } catch (err) {
         if (err && err.code === "quota_exceeded") fail(err);
         else if (err?.backupKey) toast("복원 전 원본을 보관할 수 없습니다. 이 기기의 " + err.backupKey + " 항목을 확인해 주세요.");
-        else if (commitLocalBackup) toast("기기 저장소에 복원하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+        else if (commitLocalBackup) toast("기기 저장소에 복원하지 못했습니다. 여유 공간을 확인하고 다시 시도해 주세요.");
         else toast("저장 도중 연결이 끊겼습니다. " + completed + "건을 처리했습니다. 다시 시도해 주세요.");
         return false;
       } finally {
@@ -2613,7 +2613,7 @@ if (window.HARU_BETA_OK) {
       );
   const tCost = (t) => tItems(t).reduce((a, x) => a + (+x.cost || 0), 0),
     tSpent = (t) =>
-      S.spend.filter((x) => x.date >= t.start && x.date <= t.end).reduce((a, x) => a + (+x.amt || 0), 0);
+      spendingTotal(S.spend.filter((x) => isSpending(x) && x.date >= t.start && x.date <= t.end));
   const tSort = (L) => L.slice().sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
   const WX = {},
     wKey = (t) => (t.region || "").trim() + "|" + t.start + "|" + t.end;
@@ -8151,7 +8151,7 @@ function rZhs() {
     (p.budget ? `<p class="sub">예산 ${hsMan(p.spent)} / ${hsMan(p.budget)} · ${pct}%${p.spent > p.budget ? ` · 초과 ${won(p.spent-p.budget)}` : ""}</p><div class="hsbar" role="img" aria-label="예산 ${pct}% 사용"><i style="width:${Math.min(100, pct)}%"></i></div>` : "") +
     `</div></div>` +
     (up.length ? `<div class="hsl"><p class="hst">다가오는 일정</p>${up.map((e) => `<p><b>${md(e.date)}</b> ${esc(e.title)}${e.time ? ` <span class="sub">${e.time}</span>` : ""}</p>`).join("")}</div>` : "") +
-    (mx.length ? `<div class="hsl"><p class="hst">이달 인테리어 지출 <span class="sub">${won(mx.reduce((a, x) => a + x.amt, 0))}</span></p>${mx.slice(0, 3).map((e) => { const done = S.spend.some((x) => x.id === "hs_" + e.origin || x.id === "hs_" + e.id); return `<div class="row sp"><span>${md(e.date)} ${esc(e.title)} <b>${won(e.amt)}</b></span>${done ? '<span class="sub">쓴 돈에 있음</span>' : `<button type="button" class="txt" data-hsimp="${esc(e.id)}">쓴 돈에 넣기</button>`}</div>`; }).join("")}</div>` : "") +
+    (mx.length ? `<div class="hsl"><p class="hst">이달 인테리어 지출 <span class="sub">${won(spendingTotal(mx))}</span></p>${mx.slice(0, 3).map((e) => { const done = S.spend.some((x) => x.id === "hs_" + e.origin || x.id === "hs_" + e.id); return `<div class="row sp"><span>${md(e.date)} ${esc(e.title)} <b>${won(e.amt)}</b></span>${done ? '<span class="sub">쓴 돈에 있음</span>' : `<button type="button" class="txt" data-hsimp="${esc(e.id)}">쓴 돈에 넣기</button>`}</div>`; }).join("")}</div>` : "") +
     (tl ? `<div class="hsl"><p class="hst">하루 공간 · 오늘 기록</p><div class="row sp"><span>${esc(tl.note)}</span><button type="button" class="txt" data-hslog="${esc(tl.id)}">오늘 한 줄로</button></div></div>` : "") +
     `<a class="hsgo" href="./space/?project=${encodeURIComponent(p.id)}">하루 공간 열기</a>`;
 }
@@ -8228,7 +8228,7 @@ function rZoh() {
 }
 
 /* 결혼 비용은 나눠 내므로, 쓴 돈에 이미 넣은 금액을 빼고 새로 낸 차액만 넣는다 */
-const ohSent = (id) => S.spend.filter((q) => q.id === "oh_" + id || String(q.id).startsWith("oh_" + id + "_")).reduce((a, q) => a + (Number(q.amt) || 0), 0);
+const ohSent = (id) => spendingTotal(S.spend.filter((q) => q.id === "oh_" + id || String(q.id).startsWith("oh_" + id + "_")));
 const ohPending = (h) => h.costs.map((c) => { const sent = ohSent(c.id); return { ...c, sent, left: c.paid - sent }; }).filter((c) => c.left !== 0);
 const ohLogLine = (r) => "[우리 하루 " + r.date + "] " + r.title;
 const ohBusy = new Set();
@@ -8407,7 +8407,12 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
           dlg.addEventListener("cancel",noCancel);
           buttons.forEach(b=>b.disabled=true);
           try { await recover(); location.reload(); return true; }
-          catch (_) { toast("되돌리지 못했습니다. 기존 기록은 유지됩니다."); return false; }
+          catch (err) {
+            if (err?.backupKey) toast("되돌리기 중단 · 이 기기의 " + err.backupKey + " 항목을 확인해 주세요. 기존 기록은 유지됩니다.");
+            else if (err?.code === "quota_exceeded") fail(err);
+            else toast("되돌리지 못했습니다. 기존 기록은 유지됩니다. 여유 공간을 확인해 주세요.");
+            return false;
+          }
           finally { buttons.forEach(b=>b.disabled=false); dlg.removeEventListener("cancel",noCancel); }
         });
         const summary = document.createElement("p");

@@ -41,6 +41,17 @@ if (window.HARU_BETA_OK) {
       return label + " " + (details.length ? details.join(" ") + " (" + key.slice(0, 48) + ")" : key.slice(0, 48));
     }
     const validAmount = amount => Number.isSafeInteger(amount) && amount !== 0;
+    function validTransaction(v) {
+      const { amt, budgetScope, projectId, refundOf, ledger } = v;
+      if (!validAmount(amt)) return false;
+      if (budgetScope != null && !["daily", "special"].includes(budgetScope)) return false;
+      if (projectId != null && !backupId({ id: projectId })) return false;
+      // The original transaction may be absent after deletion or a partial restore.
+      if (refundOf != null && (amt > 0 || !backupId({ id: refundOf }))) return false;
+      if (ledger !== undefined && (!ledger || typeof ledger !== "object" || Array.isArray(ledger))) return false;
+      const kind = ledger?.kind;
+      return kind === undefined || (amt < 0 ? kind === "refund" : kind === "expense" || kind === "income");
+    }
     function validateRow(name, item, MOOD) {
       if (["records", "spend", "plans", "study", "zgames", "zrounds"].includes(name) && !backupDay(item.date))
         throw Error();
@@ -48,7 +59,7 @@ if (window.HARU_BETA_OK) {
         throw Error();
       const { id, ...v } = item;
       if (name === "spend" && typeof v.amt === "string" && /^-?\d+$/.test(v.amt.trim())) v.amt = Number(v.amt.trim());
-      if (name === "spend" && (!validAmount(v.amt))) throw Error("amount");
+      if (name === "spend" && !validTransaction(v)) throw Error(validAmount(v.amt) ? "" : "amount");
       if (name === "records") {
         if (v.more != null && (!Array.isArray(v.more) || v.more.length >= PMAX)) throw Error();
         if ((v.thumb && !okImg(v.thumb)) || (v.more || []).some((x) => !okImg(x))) throw Error();
@@ -57,6 +68,6 @@ if (window.HARU_BETA_OK) {
       return { id, v };
     }
     Object.assign(core, { p2, ymd, pd, okImg, backupPhotoId, backupThumbs, backupDay,
-      backupId, backupLabel, validAmount, validateRow });
+      backupId, backupLabel, validAmount, validTransaction, validateRow });
   })();
 }

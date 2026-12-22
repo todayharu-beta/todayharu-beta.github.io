@@ -24,8 +24,10 @@ if (window.HARU_BETA_OK) {
             return;
           }
           t.oncomplete = () => ok(q && q.result);
-          t.onerror = t.onabort = () =>
-            no({ code: t.error && t.error.name === "QuotaExceededError" ? "quota_exceeded" : "x" });
+          t.onerror = t.onabort = event => {
+            const quota = [t.error, event?.target?.error].some(e => e?.name === "QuotaExceededError");
+            no({ code: quota ? "quota_exceeded" : "x" });
+          };
         });
       // Storage contract v1: read keys and values in one consistent transaction.
       const readLocalPairs = () => new Promise((resolve, reject) => {
@@ -125,6 +127,7 @@ if (window.HARU_BETA_OK) {
       // Beta-only recovery: registered KV snapshot, not a merge. Keep the current
       // state as the next recovery point in the same atomic transaction.
       const recover = async () => {
+        let snapshotError;
         await tx("readwrite", (store) => {
           const q = store.getAllKeys();
           q.onsuccess = () => {
@@ -139,10 +142,13 @@ if (window.HARU_BETA_OK) {
                   if (snap.names.includes(key.split("/")[0])) store.delete(key);
                 for (const [key,value] of snap.entries) store.put(value,key);
                 store.put(next, recoveryKey);
-              } catch (_) { store.transaction.abort(); }
+              } catch (err) {
+                snapshotError = err;
+                store.transaction.abort();
+              }
             };
           };
-        });
+        }).catch(err => { throw snapshotError?.backupKey ? snapshotError : err; });
       };
       return { col, readLocalBackup, commitLocalBackup, readSnapshot, recover };
     };

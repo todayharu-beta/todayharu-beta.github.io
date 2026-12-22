@@ -1,16 +1,26 @@
 if (window.HARU_BETA_OK) {
   (() => {
     const core = window.HaruCore;
-    const { versions, S, backupDay, validAmount } = core;
+    const { versions, S, backupDay, validTransaction } = core;
     // Ledger foundation v1: retain the existing spend collection and signed amounts.
     // Legacy records are interpreted on read; no bulk migration or second ledger.
+    const ledgerKind = row => row.ledger?.kind ?? (row.amt < 0 ? "refund" : "expense");
+    const isSpending = row => ledgerKind(row) !== "income";
+    const spendingAmount = row => isSpending(row) ? Number(row.amt) || 0 : 0;
+    const spendingTotal = rows => rows.reduce((sum, row) => sum + spendingAmount(row), 0);
     function ledgerView(id, row) {
       const source = id.startsWith("hs_") ? "space" : id.startsWith("oh_") ? "couple" : "today";
-      return { version: versions.ledger, transactionId: id, source, kind: row.amt < 0 ? "refund" : "expense" };
+      return { version: versions.ledger, transactionId: id, source, kind: ledgerKind(row),
+        budgetScope: row.budgetScope ?? "daily", projectId: row.projectId ?? null, refundOf: row.refundOf ?? null };
+    }
+    function transactionData(id, row) {
+      const { version, transactionId, source, kind } = ledgerView(id, row);
+      return { ...row, ledger: { ...row.ledger, version, transactionId, source, kind } };
     }
     function ledgerDuplicate(rows, id, row) {
-      return rows.some(x => x.id !== id && x.date === row.date && Number(x.amt) === row.amt);
+      return rows.some(x => x.id !== id && x.date === row.date && Number(x.amt) === row.amt && ledgerKind(x) === ledgerKind(row));
     }
+    Object.assign(core, { ledgerView, isSpending, spendingAmount, spendingTotal });
     const ledgerPending = new Set();
     core.createPut = (collection, storageConfirm, toast, fail) => {
       const put = async (l, id, d, restoring = false) => {
@@ -22,17 +32,22 @@ if (window.HARU_BETA_OK) {
         let lock = null;
         try {
           if (l === "spend" && !restoring) {
-            if (!backupDay(d.date) || !validAmount(d.amt)) {
-              toast("거래 날짜와 금액을 확인해 주세요."); return false;
+            const old = S.spend.find(x => x.id === id);
+            if (old) {
+              const { id: previousId, ...previous } = old;
+              d = { ...previous, ...d };
             }
-            lock = JSON.stringify([d.date, d.amt]);
+            if (ledgerKind(d) === "income" && (!old || ledgerKind(old) !== "income")) return false;
+            if (!backupDay(d.date) || !validTransaction(d)) {
+              toast("거래 날짜와 금액, 유형을 확인해 주세요."); return false;
+            }
+            lock = JSON.stringify([d.date, d.amt, ledgerKind(d)]);
             if (ledgerPending.has(lock)) { lock = null; toast("같은 금액을 저장 중입니다."); return false; }
             ledgerPending.add(lock);
-            const old = S.spend.find(x => x.id === id);
-            if ((!old || old.date !== d.date || Number(old.amt) !== d.amt) && ledgerDuplicate(S.spend, id, d)) {
+            if ((!old || old.date !== d.date || Number(old.amt) !== d.amt || ledgerKind(old) !== ledgerKind(d)) && ledgerDuplicate(S.spend, id, d)) {
               if (!await storageConfirm("같은 날짜와 금액의 거래가 있습니다. 별도 거래로 저장할까요?", "별도 저장", "취소")) return false;
             }
-            d = { ...d, ledger: ledgerView(id, d) };
+            d = transactionData(id, d);
           }
           await col(l).doc(id).set(d);
           return true;
