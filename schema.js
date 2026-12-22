@@ -16,6 +16,7 @@ if (window.HARU_BETA_OK) {
     const collections = Object.freeze([
       "spend", "records", "plans", "worries", "careers", "hobbies", "days", "reports", "prefs",
       "trips", "study", "work", "clock", "zgames", "zrounds", "zpets", "zplog",
+      "meals", "fridge",
     ]);
     const names = Object.freeze([...collections, "photos"]);
     const emptyRecords = () => Object.fromEntries(collections.map(name => [name, []]));
@@ -31,4 +32,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["schema"] = "v070a-budget1";
+(self.haruBuilds ??= {})["schema"] = "v070b";

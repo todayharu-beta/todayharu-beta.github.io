@@ -1349,7 +1349,7 @@ kbd {
   }
 }
 
-:root { --journal-build: v070a-budget1; }
+:root { --journal-build: v070b; }
 .betaNotice { position: sticky; top: 0; z-index: 9999; background: #754a16; color: white; text-align: center; padding: 5px; font-size: 12px; }
 .recovery { gap: 10px; padding-block: 12px; border-block: 1px solid var(--line); }
 .recovery .row { flex-wrap: wrap; }
@@ -1377,3 +1377,22 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 .money-over { color: var(--red); }
+
+#mealWeek {
+  display: grid;
+  grid-template-columns: 3.3em repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+  align-items: center;
+  font-size: .88rem;
+}
+#mealWeek button, #foodRows button {
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#mealWeek button { padding: 5px 2px; width: 100%; font-size: inherit; }
+#foodRows button { text-align: left; display: block; width: 100%; }
+#mealWeek > div { min-width: 0; }

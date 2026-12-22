@@ -182,4 +182,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["backup"] = "v070a-budget1";
+(self.haruBuilds ??= {})["backup"] = "v070b";

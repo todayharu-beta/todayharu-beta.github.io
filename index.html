@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko" data-build="v070a-budget1">
+<html lang="ko" data-build="v070b">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -316,6 +316,15 @@
               </div>
               <div id="splist"></div>
             </form>
+            <section class="card col" id="diet" hidden>
+              <div class="row sp"><h2>식단</h2><button type="button" id="mealToday">이번 주</button></div>
+              <label>주간 식단 기준일<input type="date" id="mealDate" min="1000-01-01" max="9999-12-31"></label>
+              <p class="sub">빈칸을 눌러 메뉴를 적고, 메뉴를 눌러 고치거나 지워요.</p>
+              <div id="mealWeek"></div>
+              <div class="row sp"><h3>냉장고</h3><button type="button" class="go" id="foodAdd">재료 추가</button></div>
+              <p class="sub">소비기한이 지난 재료와 3일 이내인 재료를 표시해요.</p>
+              <div class="col" id="foodRows"></div>
+            </section>
             <section class="card col" id="money" hidden>
               <div class="row sp"><h2>돈 관리</h2><button type="button" class="go" id="moneyAdd">거래 추가</button></div>
               <label>조회할 달<input id="moneyMonth" type="month"></label>

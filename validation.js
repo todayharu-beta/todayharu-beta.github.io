@@ -33,8 +33,9 @@ if (window.HARU_BETA_OK) {
         }
         return "사진 " + id.slice(0, 40);
       }
-      const label = {plans:"일정", records:"기록", spend:"지출", trips:"여행", study:"공부"}[name] || name;
-      const details = [value?.date, value?.start, value?.end, value?.title || value?.memo || value?.text || value?.name]
+      const label = {plans:"일정", records:"기록", spend:"지출", trips:"여행", study:"공부", meals:"식단", fridge:"냉장고"}[name] || name;
+      const details = [value?.date, value?.start, value?.end, value?.title || value?.memo || value?.text || value?.name,
+        name === "meals" ? value?.menu : name === "fridge" ? value?.expiry : undefined]
         .filter(x => typeof x === "string" && x.trim()).map(x => x.trim().slice(0, 24));
       if (name === "spend" && ["number","string"].includes(typeof value?.amt))
         details.push(String(value.amt).slice(0, 20) + "원");
@@ -52,7 +53,29 @@ if (window.HARU_BETA_OK) {
       const kind = ledger?.kind;
       return kind === undefined || (amt < 0 ? kind === "refund" : kind === "expense" || kind === "income");
     }
+    const mealSlots = Object.freeze(["아침", "점심", "저녁", "간식"]);
+    function mealWeek(date) {
+      const monday = pd(date);
+      monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+      return Array.from({ length: 7 }, (_, i) =>
+        ymd(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)));
+    }
+    function expiryLabel(date, today) {
+      const days = (Date.parse(date) - Date.parse(today)) / 86400000;
+      if (days < 0) return "기한 지남";
+      if (days === 0) return "오늘까지";
+      return days <= 3 ? days + "일 남음" : "";
+    }
+    function validFood(name, item) {
+      const filled = value => typeof value === "string" && value.trim().length > 0;
+      if (name === "meals") return backupDay(item.date) && mealSlots.includes(item.slot) && filled(item.menu);
+      return backupDay(item.expiry) && filled(item.name) && filled(item.unit) &&
+        filled(item.quantity) && /^\d+(?:\.\d+)?$/.test(item.quantity) &&
+        Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0;
+    }
+    Object.assign(core, { mealSlots, mealWeek, expiryLabel, validFood });
     function validateRow(name, item, MOOD) {
+      if (["meals", "fridge"].includes(name) && !validFood(name, item)) throw Error();
       if (["records", "spend", "plans", "study", "zgames", "zrounds"].includes(name) && !backupDay(item.date))
         throw Error();
       if (name === "trips" && (!backupDay(item.start) || !backupDay(item.end) || item.end < item.start))
@@ -72,4 +95,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["validation"] = "v070a-budget1";
+(self.haruBuilds ??= {})["validation"] = "v070b";

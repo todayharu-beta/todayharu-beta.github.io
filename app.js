@@ -1,4 +1,4 @@
-window.HARU_BETA_OK = window.haruReady === true && document.documentElement.dataset.build === "v070a-budget1";
+window.HARU_BETA_OK = window.haruReady === true && document.documentElement.dataset.build === "v070b";
 if (!window.HARU_BETA_OK && document.getElementById("buildWarning")) {
   document.getElementById("buildWarning").hidden = false;
 } else if (!window.HARU_BETA_OK) {
@@ -805,6 +805,91 @@ if (window.HARU_BETA_OK) {
   const spendOf = (date) => S.spend.filter((x) => isSpending(x) && x.date === date).sort((a, b) => b.at - a.at);
   const scopeField = { k: "budgetScope", l: "예산 범위", t: "select", o: [["daily", "일상"], ["special", "특별"]] };
   const kindLabels = { expense: "지출", income: "수입", refund: "환불" };
+  function editFood(collection, row, initial = {}) {
+    const meal = collection === "meals";
+    const fields = meal ? [
+      { k: "menu", l: "메뉴", req: 1 },
+    ] : [
+      { k: "name", l: "재료 이름", req: 1 },
+      { k: "quantity", l: "수량", ph: "예) 1.5", req: 1 },
+      { k: "unit", l: "단위", ph: "예) 개, kg, 봉지", req: 1 },
+      { k: "expiry", l: "소비기한", t: "date", req: 1 },
+    ];
+    const label = meal ? initial.date + " " + initial.slot : "냉장고 재료";
+    const id = row?.id ?? nid();
+    form(label + (row ? " 고치기" : " 추가"), fields, row || initial, values => {
+      const data = { ...(row ? strip(row) : initial), ...values };
+      if (!core.validFood(collection, data)) {
+        const key = fields.find(f => !values[f.k])?.k || (core.backupDay(values.expiry) ? "quantity" : "expiry");
+        const input = $("f-" + key);
+        input.setCustomValidity(key === "expiry" ? "날짜를 확인해 주세요." : key === "quantity" ? "0보다 큰 숫자를 입력해 주세요." : "내용을 입력해 주세요.");
+        input.oninput = () => input.setCustomValidity("");
+        input.reportValidity();
+        return false;
+      }
+      return put(collection, id, data);
+    }, row && (async () => {
+      if (await storageConfirm((meal ? label + " 메뉴" : row.name) + " 기록을 지울까요?", "지우기", "취소"))
+        await del(collection, row);
+    }));
+    if (!meal) {
+      $("f-quantity").inputMode = "decimal";
+      $("f-expiry").min = "1000-01-01";
+      $("f-expiry").max = "9999-12-31";
+    }
+  }
+
+  function renderDiet() {
+    const picker = $("mealDate");
+    const valid = core.backupDay(picker.value);
+    if (!valid && document.activeElement !== picker) picker.value = today;
+    const week = $("mealWeek");
+    week.innerHTML = "<span></span>" + core.mealSlots.map(slot => "<strong>" + slot + "</strong>").join("");
+    const days = core.mealWeek(valid ? picker.value : today);
+    const menus = S.meals.filter(row => days.includes(row.date));
+    days.forEach((date, i) => {
+      const day = document.createElement("span");
+      day.textContent = date.slice(5).replace("-", "/") + " " + "월화수목금토일"[i];
+      if (date === today) day.className = "money-over";
+      week.append(day);
+      for (const slot of core.mealSlots) {
+        const entries = menus.filter(row => row.date === date && row.slot === slot);
+        const cell = document.createElement("div");
+        for (const row of entries.length ? entries : [null]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = row?.menu ?? "+";
+          button.setAttribute("aria-label", date + " " + slot + " " + (row?.menu ?? "추가"));
+          button.onclick = () => editFood("meals", row, { date, slot });
+          cell.append(button);
+        }
+        week.append(cell);
+      }
+    });
+    const list = $("foodRows");
+    list.innerHTML = S.fridge.length ? "" : '<p class="empty">등록한 재료가 없습니다.</p>';
+    for (const row of [...S.fridge].sort((a, b) => a.expiry.localeCompare(b.expiry))) {
+      const status = core.expiryLabel(row.expiry, today);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.innerHTML = `<strong>${esc(row.name)}</strong> · ${esc(row.quantity)} ${esc(row.unit)}<br>
+        <span class="sub">소비기한 ${esc(row.expiry)}</span> <strong class="money-over">${status}</strong>`;
+      button.onclick = () => editFood("fridge", row);
+      list.append(button);
+    }
+  }
+  $("mealDate").onchange = () => {
+    if (core.backupDay($("mealDate").value)) renderDiet();
+  };
+  $("mealDate").onblur = () => {
+    if (!core.backupDay($("mealDate").value)) {
+      $("mealDate").value = today;
+      renderDiet();
+    }
+  };
+  $("mealToday").onclick = () => { $("mealDate").value = today; renderDiet(); };
+  $("foodAdd").onclick = () => editFood("fridge", null);
+
   function renderMoney() {
     const selected = $("moneyMonth").value;
     const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(selected) ? selected : today.slice(0, 7);
@@ -4185,9 +4270,10 @@ if (window.HARU_BETA_OK) {
     ["plans", "오늘 일정"],
     ["spend", "오늘 쓴 돈"],
     ["money", "돈 관리"],
+    ["diet", "식단"],
     ["past", "지난 오늘"],
   ];
-  const DEFH = ["money", "alm", "tm", "wk", "zbb", "zfb", "ztn", "zgf", "zsx", "zns", "zpt", "zph", "zpw", "zpg", "zpm", "zpl", "zqt", "zqw", "zqq", "zrw", "zrt", "zrx"],
+  const DEFH = ["money", "diet", "alm", "tm", "wk", "zbb", "zfb", "ztn", "zgf", "zsx", "zns", "zpt", "zph", "zpw", "zpg", "zpm", "zpl", "zqt", "zqw", "zqq", "zrw", "zrt", "zrx"],
     TH = () => document.documentElement.getAttribute("data-th") || "";
   const REC = {
     plant: { s: ["zrw", "zrt", "zrx"], o: ["luck", "zrw", "zrt", "zrx", "plans", "umb", "dd", "comp", "goal", "menu", "spend", "past"] },
@@ -4258,6 +4344,7 @@ if (window.HARU_BETA_OK) {
       "zoh",
       "goal",
       "menu",
+      "diet",
       "past",
       "wk",
       "zbb",
@@ -4313,6 +4400,7 @@ if (window.HARU_BETA_OK) {
       menu: "메뉴 추천",
       spend: "오늘 쓴 돈",
       money: "돈 관리",
+      diet: "식단",
       tm: "공부·타이머",
       past: "지난 오늘",
     };
@@ -4322,6 +4410,7 @@ if (window.HARU_BETA_OK) {
     const r = [...s];
     CORD.forEach((k, i) => {
       if (r.includes(k)) return;
+      if (k === "diet") { r.splice(r.indexOf("menu") + 1, 0, k); return; }
       if (k === "money") { r.splice(r.indexOf("spend") + 1, 0, k); return; }
       const nx = CORD.slice(i + 1).find((x) => r.includes(x));
       nx ? r.splice(r.indexOf(nx), 0, k) : r.push(k);
@@ -4351,6 +4440,7 @@ if (window.HARU_BETA_OK) {
     $("quickScope").hidden = H.includes("money");
     if ($("quickScope").hidden) $("quickScope").value = "daily";
     else renderMoney();
+    if (!H.includes("diet")) renderDiet();
     if ($("due")) $("due").style.order = O.indexOf("past") * 2 - 1;
     const tr = $("trecs") && $("trecs").closest(".card");
     if (tr) tr.style.order = O.indexOf("comp") * 2 + 1;
@@ -8515,6 +8605,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
     const t = ymd(new Date());
     if (t !== today) {
       if (sel === today) sel = t;
+      if ($("mealDate").value === today) $("mealDate").value = t;
       if (mon === today.slice(0, 7)) mon = t.slice(0, 7);
       today = t;
       draw();

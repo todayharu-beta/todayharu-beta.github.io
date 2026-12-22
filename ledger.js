@@ -113,4 +113,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["ledger"] = "v070a-budget1";
+(self.haruBuilds ??= {})["ledger"] = "v070b";

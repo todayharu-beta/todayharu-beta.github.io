@@ -5,7 +5,7 @@
   const root = document.documentElement;
   const styles = getComputedStyle(root);
   const files = ["beta-config", "beta-guard", "theme", "schema", "validation", "ledger", "storage", "backup"];
-  window.haruReady = allowed && root.dataset.build === "v070a-budget1" &&
-    files.every(name => window.haruBuilds?.[name] === "v070a-budget1") &&
-    ["base", "journal"].every(name => styles.getPropertyValue("--" + name + "-build").trim() === "v070a-budget1");
+  window.haruReady = allowed && root.dataset.build === "v070b" &&
+    files.every(name => window.haruBuilds?.[name] === "v070b") &&
+    ["base", "journal"].every(name => styles.getPropertyValue("--" + name + "-build").trim() === "v070b");
 })();
