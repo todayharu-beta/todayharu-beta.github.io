@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.todayharu_app.twa",
+    "sha256_cert_fingerprints": ["5C:A1:79:33:BC:B1:2C:97:4F:94:5A:5D:9E:C4:44:93:42:72:A7:5B:55:E0:C4:30:63:2F:6D:33:2D:6C:82:FA"]
+  }
+}]
