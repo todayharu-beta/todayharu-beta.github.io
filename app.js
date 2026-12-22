@@ -2,12 +2,8 @@ if (window.HARU_BETA_OK) {
 {
   const $ = (i) => document.getElementById(i),
     esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
-  const p2 = (n) => String(n).padStart(2, "0"),
-    ymd = (d) => d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()),
-    pd = (s) => {
-      const a = s.split("-").map(Number);
-      return new Date(a[0], a[1] - 1, a[2] || 1);
-    };
+  const core = window.HaruCore;
+  const { S, PMAX, p2, ymd, pd, okImg, validateSnapshot } = core;
   const WD = "일월화수목금토",
     nice = (s) => {
       const d = pd(s);
@@ -148,25 +144,6 @@ if (window.HARU_BETA_OK) {
   };
 
   const won = (n) => (+n || 0).toLocaleString("ko-KR") + "원";
-  const S = {
-    spend: [],
-    records: [],
-    plans: [],
-    worries: [],
-    careers: [],
-    hobbies: [],
-    days: [],
-    reports: [],
-    prefs: [],
-    trips: [],
-    study: [],
-    work: [],
-    clock: [],
-    zgames: [],
-    zrounds: [],
-    zpets: [],
-    zplog: [],
-  };
   let LOCAL = false,
     col = null,
     today = ymd(new Date()),
@@ -226,16 +203,7 @@ if (window.HARU_BETA_OK) {
         ? "저장 공간이 가득 찼습니다. 오래된 사진을 지워 주세요."
         : "저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.",
     );
-  // Ledger foundation v1: retain the existing spend collection and signed amounts.
-  // Legacy records are interpreted on read; no bulk migration or second ledger.
-  function ledgerView(id, row) {
-    const source = id.startsWith("hs_") ? "space" : id.startsWith("oh_") ? "couple" : "today";
-    return { version: 1, transactionId: id, source, kind: row.amt < 0 ? "refund" : "expense" };
-  }
-  function ledgerDuplicate(rows, id, row) {
-    return rows.some(x => x.id !== id && x.date === row.date && Number(x.amt) === row.amt);
-  }
-  const ledgerPending = new Set();
+  const put = core.createPut(() => col, storageConfirm, toast, fail);
   async function saveRecord(id, value, pictures, previous) {
     if (pictures === undefined || (!pictures && !previous)) return put("records", id, value);
     if (!LOCAL) {
@@ -243,50 +211,13 @@ if (window.HARU_BETA_OK) {
       return false;
     }
     try {
-      await col("records").doc(id).set(value, (store) => {
-        const photos = pictures || [];
-        photos.forEach((photo, i) => store.put({src: photo.full}, "photos/" + backupPhotoId(id, i)));
-        if (previous) {
-          const count = 1 + (Array.isArray(previous.more) ? previous.more.length : 0);
-          for (let i = photos.length; i < count; i++)
-            if (i || previous.photo) store.delete("photos/" + backupPhotoId(id, i));
-        }
-      });
+      await core.writeRecord(col, id, value, pictures, previous);
       return true;
     } catch (e) {
       fail(e);
       return false;
     }
   }
-  const put = async (l, id, d, restoring = false) => {
-    if (!col) {
-      toast("아직 저장소에 연결되지 않았습니다.");
-      return false;
-    }
-    let lock = null;
-    try {
-      if (l === "spend" && !restoring) {
-        if (!backupDay(d.date) || !Number.isSafeInteger(d.amt) || d.amt === 0) {
-          toast("거래 날짜와 금액을 확인해 주세요."); return false;
-        }
-        lock = JSON.stringify([d.date, d.amt]);
-        if (ledgerPending.has(lock)) { lock = null; toast("같은 금액을 저장 중입니다."); return false; }
-        ledgerPending.add(lock);
-        const old = S.spend.find(x => x.id === id);
-        if ((!old || old.date !== d.date || Number(old.amt) !== d.amt) && ledgerDuplicate(S.spend, id, d)) {
-          if (!await storageConfirm("같은 날짜와 금액의 거래가 있습니다. 별도 거래로 저장할까요?", "별도 저장", "취소")) return false;
-        }
-        d = { ...d, ledger: ledgerView(id, d) };
-      }
-      await col(l).doc(id).set(d);
-      return true;
-    } catch (e) {
-      fail(e);
-      return false;
-    } finally {
-      if (lock !== null) ledgerPending.delete(lock);
-    }
-  };
   const del = async (l, x) => {
     if (!col) return;
     const { id, ...d } = x;
@@ -325,7 +256,6 @@ if (window.HARU_BETA_OK) {
       x.toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" })
     );
   };
-  const okImg = (s) => typeof s === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s);
   const phH = (r) => {
       const t = [r.thumb, ...(Array.isArray(r.more) ? r.more : [])]
         .map((s, i) =>
@@ -1491,8 +1421,7 @@ if (window.HARU_BETA_OK) {
     }
     throw 0;
   };
-  const PMAX = 4,
-    showPic = () => {
+  const showPic = () => {
       $("pimgs").innerHTML = (pic || []).map((p) => `<img src="${p.thumb}" alt="첨부한 사진">`).join("");
       $("prev").hidden = !pic;
       $("pic").querySelector("span").textContent = pic ? "추가" : "사진";
@@ -1930,27 +1859,7 @@ if (window.HARU_BETA_OK) {
   };
   $("imp").onclick = () => $("impf").click();
   let commitLocalBackup = null, readLocalBackup = null;
-  function registeredKey(key) {
-    if (typeof key !== "string" || !key.includes("/")) return false;
-    const name = key.slice(0, key.indexOf("/"));
-    return name === "photos" || Object.hasOwn(S, name);
-  }
-  function snapshotEntries(keys, values, excluded) {
-    if (keys.length !== values.length) throw Error("snapshot length");
-    return keys.flatMap((key, i) => key === excluded || !registeredKey(key) ? [] : [[key, values[i]]]);
-  }
-  const backupPhotoId = (id, i) => (i ? id + "_" + i : id);
-  const backupThumbs = (r) => [r.thumb, ...(Array.isArray(r.more) ? r.more : [])].slice(0, PMAX);
-  const backupDay = (value) =>
-    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && ymd(pd(value)) === value;
-  const backupId = (x) =>
-    x &&
-    typeof x === "object" &&
-    !Array.isArray(x) &&
-    typeof x.id === "string" &&
-    /^[A-Za-z0-9_.~:@+-]{1,100}$/.test(x.id) &&
-    x.id !== "." &&
-    x.id !== "..";
+  const readBackup = (data, checking) => core.readBackup(data, checking, MOOD);
 
   // Standalone in-app confirmation; no native browser prompt.
   function storageConfirm(message, yesLabel = "포함하기", noLabel = "제외하기") {
@@ -1981,36 +1890,14 @@ if (window.HARU_BETA_OK) {
       // Local exports must use a committed snapshot; never silently export stale UI state.
       const localCopy = readLocalBackup ? await readLocalBackup() : null;
       if (LOCAL && !localCopy) throw Error("snapshot unavailable");
-      const backup = { ...(localCopy ? localCopy.records : S), backupVersion: 2, createdAt: new Date().toISOString(), photos: [] };
-      let small = 0;
-      for (const r of backup.records) {
-        for (const [i, thumb] of backupThumbs(r).entries()) {
-          if (!okImg(thumb)) continue;
-          const id = backupPhotoId(r.id, i);
-          const snap = localCopy ? null : await col("photos").doc(id).get();
-          const src = localCopy ? localCopy.photos.get(id)?.src : snap.exists && snap.data().src;
-          if (okImg(src)) backup.photos.push({ id, src });
-          else small++;
-        }
-      }
-      let spaceRaw = null;
-      try { spaceRaw = localStorage.getItem("haruSpace:data:v1"); const sp = spaceRaw && JSON.parse(spaceRaw); if (!sp || !Array.isArray(sp.projects) || !sp.projects.some((p) => p && !p.sample)) spaceRaw = null; } catch (_) { spaceRaw = null; }
+      const { backup, small } = await core.buildBackup(localCopy, col);
+      const spaceRaw = core.spaceSource();
       if (spaceRaw && await storageConfirm("하루 공간 평면도와 밑그림 사진도 함께 백업할까요?")) try {
-        const raw=spaceRaw;
-        if(raw){const data=JSON.parse(raw), images={};
-          const db=await new Promise((ok,no)=>{const q=indexedDB.open("haru-space",1);q.onupgradeneeded=()=>q.result.createObjectStore("img");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});
-          try {for(const p of data.projects||[]){if(!p.bg)continue;const b=await new Promise((ok,no)=>{const q=db.transaction("img").objectStore("img").get(p.bg.id);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});if(!b)continue;images[p.bg.id]=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(b);});}}finally{db.close();}
-          backup.space43={app:"haruSpace",v:1,data,images};
-        }
+        backup.space43 = await core.spaceBackup(spaceRaw);
       } catch (_) { delete backup.space43; toast("하루 공간은 빼고 오늘 하루 기록만 백업합니다."); }
-      const json = JSON.stringify(backup);
-      let item = "";
-      try {
-        if (!readBackup(JSON.parse(json), (key) => { item = key; }).rows.length && !backup.space43)
-          return toast("불러올 기록이 없어 백업을 중단했습니다.");
-      } catch (_) {
-        return toast("백업 중단 · " + item + " 항목을 확인해 주세요. 원본은 그대로입니다.");
-      }
+      const { json, empty, invalid } = core.serializeBackup(backup, MOOD);
+      if (empty) return toast("불러올 기록이 없어 백업을 중단했습니다.");
+      if (!json) return toast("백업 중단 · " + invalid + " 항목을 확인해 주세요. 원본은 그대로입니다.");
       const saveBackup = async () => {
         try {
           await dl("haru-backup-" + today + ".json", json);
@@ -2042,94 +1929,6 @@ if (window.HARU_BETA_OK) {
       button.textContent = label;
     }
   };
-
-  function backupLabel(key, value, entries = []) {
-    const name = key.split("/")[0];
-    if (name === "photos") {
-      const id = key.slice(7);
-      for (const [k, r] of entries) {
-        if (typeof k !== "string" || !k.startsWith("records/")) continue;
-        for (let i = 0; i < PMAX; i++)
-          if (backupPhotoId(k.slice(8), i) === id)
-            return backupLabel(k, r) + " 사진 " + (i + 1);
-      }
-      return "사진 " + id.slice(0, 40);
-    }
-    const label = {plans:"일정", records:"기록", spend:"지출", trips:"여행", study:"공부"}[name] || name;
-    const details = [value?.date, value?.start, value?.end, value?.title || value?.memo || value?.text || value?.name]
-      .filter(x => typeof x === "string" && x.trim()).map(x => x.trim().slice(0, 24));
-    if (name === "spend" && ["number","string"].includes(typeof value?.amt))
-      details.push(String(value.amt).slice(0, 20) + "원");
-    return label + " " + (details.length ? details.join(" ") + " (" + key.slice(0, 48) + ")" : key.slice(0, 48));
-  }
-  function readBackup(data, checking) {
-    const rows = [],
-      photos = new Map(),
-      writes = [],
-      seen = new Set();
-    let small = 0,
-      kept = 0,
-      full = 0;
-    if (!data || typeof data !== "object" || Array.isArray(data) ||
-        (data.backupVersion != null && ![1,2].includes(data.backupVersion)) ||
-        (data.photos != null && !Array.isArray(data.photos)))
-      throw Error();
-    for (const photo of data.photos || []) {
-      if (!backupId(photo) || !okImg(photo.src) || photos.has(photo.id)) {
-        checking?.(backupId(photo) && Array.isArray(data.records)
-          ? backupLabel("photos/" + photo.id, photo, data.records.filter(backupId).map(r => ["records/" + r.id, r]))
-          : "사진 " + (photos.size + 1) + "번째");
-        throw Error();
-      }
-      photos.set(photo.id, photo.src);
-    }
-    for (const name of Object.keys(S)) {
-      if (data[name] === undefined) continue;
-      if (!Array.isArray(data[name])) { checking?.(name); throw Error(); }
-      for (const item of data[name]) {
-        checking?.(backupLabel(name + "/" + (typeof item?.id === "string" ? item.id : "ID 오류"), item));
-        if (!backupId(item) || seen.has(name + "/" + item.id)) throw Error();
-        seen.add(name + "/" + item.id);
-        if (["records", "spend", "plans", "study", "zgames", "zrounds"].includes(name) && !backupDay(item.date))
-          throw Error();
-        if (name === "trips" && (!backupDay(item.start) || !backupDay(item.end) || item.end < item.start))
-          throw Error();
-        const { id, ...v } = item;
-        if (name === "spend" && typeof v.amt === "string" && /^-?\d+$/.test(v.amt.trim())) v.amt = Number(v.amt.trim());
-        if (name === "spend" && (!Number.isSafeInteger(v.amt) || v.amt === 0)) throw Error("amount");
-        if (name === "records") {
-          if (v.more != null && (!Array.isArray(v.more) || v.more.length >= PMAX)) throw Error();
-          if ((v.thumb && !okImg(v.thumb)) || (v.more || []).some((x) => !okImg(x))) throw Error();
-          if (v.mood != null && (!Number.isInteger(v.mood) || !MOOD[v.mood])) throw Error();
-          const old = get("records", id);
-          const thumbs = backupThumbs(v);
-          const hasMissing = thumbs.some((t, i) => okImg(t) && !photos.has(backupPhotoId(id, i)));
-          // A thumbnail-only legacy copy must not downgrade a current attachment.
-          if (old && old.photo && hasMissing) {
-            Object.assign(v, { photo: true, thumb: old.thumb, more: old.more || [] });
-            kept++;
-          } else {
-            v.photo = false;
-            const oldThumbs = old ? backupThumbs(old) : [];
-            for (let i = 0; i < PMAX; i++) {
-              const key = backupPhotoId(id, i);
-              const src = photos.get(key);
-              if (okImg(thumbs[i]) && src) {
-                writes.push(["photos", key, { src }]);
-                v.photo = true;
-                full++;
-              } else {
-                if (okImg(thumbs[i])) small++;
-                if (okImg(oldThumbs[i]) && oldThumbs[i] !== thumbs[i]) writes.push(["photos", key, null]);
-              }
-            }
-          }
-        }
-        rows.push([name, id, v]);
-      }
-    }
-    return { rows, writes, full, small, kept };
-  }
 
   $("impf").onchange = async (e) => {
     const file = e.target.files[0];
@@ -8564,197 +8363,33 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
   async function local() {
     let d;
     try {
-      d = await new Promise((ok, no) => {
-        const q = indexedDB.open("oneul-haru-beta-v060", 1);
-        q.onupgradeneeded = () => q.result.createObjectStore("kv");
-        q.onsuccess = () => ok(q.result);
-        q.onerror = () => no(q.error);
-      });
+      d = await core.openDatabase();
     } catch (_) {
       note("이 브라우저에서는 기록을 저장할 수 없습니다. 크롬에서 열어 주세요.");
       return;
     }
-    const tx = (m, f) =>
-      new Promise((ok, no) => {
-        let t, q;
-        try {
-          t = d.transaction("kv", m);
-          q = f(t.objectStore("kv"));
-        } catch (e) {
-          if (t) { try { t.abort(); } catch (_) {} }
-          no({ code: e && e.name === "QuotaExceededError" ? "quota_exceeded" : "x" });
-          return;
-        }
-        t.oncomplete = () => ok(q && q.result);
-        t.onerror = t.onabort = () =>
-          no({ code: t.error && t.error.name === "QuotaExceededError" ? "quota_exceeded" : "x" });
-      });
-    // Storage contract v1: read keys and values in one consistent transaction.
-    const readLocalPairs = () => new Promise((resolve, reject) => {
-      try {
-        const t = d.transaction("kv", "readonly"), store = t.objectStore("kv");
-        const keys = store.getAllKeys(), values = store.getAll();
-        t.oncomplete = () => resolve([keys.result, values.result]);
-        t.onabort = t.onerror = () => reject(t.error || Error("read"));
-      } catch (err) { reject(err); }
-    });
+    const connection = core.connect(d);
     try {
-      const [ks, vs] = await readLocalPairs();
-      Object.keys(S).forEach((l) => (S[l] = []));
-      ks.forEach((k, i) => {
-        if (!registeredKey(k)) return;
-        const j = k.indexOf("/"),
-          l = k.slice(0, j);
-        if (Object.hasOwn(S, l)) S[l].push({ ...vs[i], id: k.slice(j + 1) });
-      });
+      await core.loadRecords(connection.readLocalPairs);
     } catch (_) {
       note("저장된 기록을 읽지 못했습니다. 페이지를 다시 열어 주세요.");
       return;
     }
-    col = (l) => ({
-      doc: (id) => {
-        const k = l + "/" + id;
-        return {
-          set: async (v, writePhotos) => {
-            await tx("readwrite", (o) => {
-              if (writePhotos) writePhotos(o);
-              return o.put(v, k);
-            });
-            if (S[l]) {
-              S[l] = S[l].filter((x) => x.id !== id).concat({ ...v, id });
-              if (l === "prefs" && typeof bgSet === "function") bgSet();
-              if (l === "hobbies" || l === "records" || l === "prefs") rComp();
-              draw();
-            }
-          },
-          delete: async () => {
-            await tx("readwrite", (o) => o.delete(k));
-            if (S[l]) {
-              S[l] = S[l].filter((x) => x.id !== id);
-              if (l === "prefs" && typeof bgSet === "function") bgSet();
-              if (l === "hobbies" || l === "records" || l === "prefs") rComp();
-              draw();
-            }
-          },
-          get: async () => {
-            const v = await tx("readonly", (o) => o.get(k));
-            return { exists: v !== undefined, data: () => v };
-          },
-        };
-      },
-    });
-    // Export from one committed IndexedDB snapshot, not mutable screen state.
-    readLocalBackup = async () => {
-      const [keys, values] = await readLocalPairs();
-      const records = Object.fromEntries(Object.keys(S).map(name => [name, []]));
-      const photos = new Map();
-      keys.forEach((key, i) => {
-        if (!registeredKey(key)) return;
-        const slash = key.indexOf("/"), name = key.slice(0, slash), id = key.slice(slash + 1);
-        const value = values[i];
-        if (!backupId({id}) || !value || typeof value !== "object" || Array.isArray(value))
-          throw Object.assign(Error("entry"), {backupKey: backupLabel(key, value, keys.map((k,j) => [k, values[j]]))});
-        if (name === "photos") photos.set(id, value);
-        else if (Object.hasOwn(records, name)) records[name].push({...value, id});
-        // Unknown or retired namespaces are left in storage and skipped, so one stray key cannot block a backup.
-      });
-      return {records, photos};
-    };
-    // Commit photographs and records together. The visible state changes once,
-    // and only after IndexedDB confirms all writes have completed.
-    commitLocalBackup = async (writes, rows) => {
-      // Preserve the registered pre-restore entries in the same atomic transaction.
-      let snapshotError;
-
-      await tx("readwrite", (store) => {
-        try {
-          const q = store.getAllKeys();
-          q.onsuccess = () => {
-            const values = store.getAll();
-            values.onsuccess = () => {
-              try {
-                const allKeys = q.result;
-                const entries = snapshotEntries(allKeys, values.result, "__beta_pre_restore__");
-                store.put(makeSnapshot(entries), recoveryKey);
-                for (const [name, id, v] of [...writes, ...rows]) {
-                  const key = name + "/" + id;
-                  if (v === null) store.delete(key); else store.put(v,key);
-                }
-              } catch (err) {
-                snapshotError = err;
-                store.transaction.abort();
-              }
-            };
-          };
-        } catch (err) {
-          store.transaction.abort();
-          throw err;
-        }
-      }).catch(err => { throw snapshotError?.backupKey ? snapshotError : err; });
-      const merged = new Map();
-      for (const [name, id, v] of rows) {
-        if (!merged.has(name)) merged.set(name, new Map(S[name].map((x) => [x.id, x])));
-        merged.get(name).set(id, { ...v, id });
-      }
-      for (const [name, items] of merged) S[name] = [...items.values()];
+    const storage = core.createStorage(connection, l => {
+      if (l === "prefs" && typeof bgSet === "function") bgSet();
+      if (l === "hobbies" || l === "records" || l === "prefs") rComp();
+      draw();
+    }, () => {
       bgSet();
       rComp();
       draw();
-    };
-    // Beta-only recovery: registered KV snapshot, not a merge. Keep the current
-    // state as the next recovery point in the same atomic transaction.
-    const recoveryKey = "__beta_pre_restore__";
-    // Frozen f registry, including namespaces that were empty when captured.
-    const legacyNames = "spend records plans worries careers hobbies days reports prefs trips study work clock zgames zrounds zpets zplog photos".split(" ");
-    const makeSnapshot = entries => validateSnapshot({
-      snapshotVersion:1, createdAt:new Date().toISOString(), names:[...Object.keys(S), "photos"], entries
     });
-    const validateSnapshot = (snap) => {
-      if (!snap || (snap.snapshotVersion !== undefined && snap.snapshotVersion !== 1) || !Array.isArray(snap.entries) || typeof snap.createdAt !== "string" ||
-          !Number.isFinite(Date.parse(snap.createdAt))) throw Error("snapshot");
-      const names = snap.names === undefined ? legacyNames : snap.names;
-      if (!Array.isArray(names) || !names.length || names.some(n => typeof n !== "string" || !n || n.includes("/")))
-        throw Error("names");
-      const seen = new Set();
-      const entries = [];
-      for (const entry of snap.entries) {
-        if (!Array.isArray(entry) || entry.length !== 2) throw Error("entry");
-        const [key, value] = entry;
-        if (key === recoveryKey) throw Error("key");
-        if (!registeredKey(key) || !names.includes(key.split("/")[0])) continue;
-        if (seen.has(key) || !backupId({id:key.slice(key.indexOf("/") + 1)}) ||
-            !value || typeof value !== "object" || Array.isArray(value) ||
-            (key.startsWith("photos/") && !okImg(value.src)))
-          throw Object.assign(Error("entry"), {backupKey: backupLabel(key, value, snap.entries)});
-        entries.push(entry);
-        seen.add(key);
-      }
-      return {...snap, names, entries};
-    };
-    const recover = async () => {
-      await tx("readwrite", (store) => {
-        const q = store.getAllKeys();
-        q.onsuccess = () => {
-          const values = store.getAll();
-          values.onsuccess = () => {
-            try {
-              const keys = q.result;
-              const snap = validateSnapshot(values.result[keys.indexOf(recoveryKey)]);
-              const current = snapshotEntries(keys, values.result, recoveryKey);
-              const next = makeSnapshot(current);
-              for (const [key] of current)
-                if (snap.names.includes(key.split("/")[0])) store.delete(key);
-              for (const [key,value] of snap.entries) store.put(value,key);
-              store.put(next, recoveryKey);
-            } catch (_) { store.transaction.abort(); }
-          };
-        };
-      });
-    };
+    ({ col, readLocalBackup, commitLocalBackup } = storage);
+    const { readSnapshot, recover } = storage;
     const exportButton = document.createElement("button");
     exportButton.type="button"; exportButton.textContent="베타 복원 전 원본 내보내기";
     exportButton.addEventListener("click", async () => {
-      try { const snap=await tx("readonly",o=>o.get(recoveryKey));
+      try { const snap=await readSnapshot();
         if (!snap) return toast("아직 복원 전 원본이 없습니다.");
         await dl("haru-beta-pre-restore.json",JSON.stringify(snap));
       } catch (_) { toast("원본 내보내기 실패"); }
@@ -8763,7 +8398,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
     recoverButton.type="button"; recoverButton.textContent="베타 복원 전 상태로 되돌리기";
     recoverButton.addEventListener("click", async () => {
       try {
-        const snap = await tx("readonly",o=>o.get(recoveryKey));
+        const snap = await readSnapshot();
         if (!snap) return toast("아직 복원 전 원본이 없습니다.");
         const validated = validateSnapshot(snap);
         form("복원 전 상태로 되돌리기", [], {}, async () => {
@@ -8834,13 +8469,13 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
       }
       const c = (l) => db.collection("data/users/" + id + "/lists/" + l);
       const fresh = new Set();
-      for (const l of Object.keys(S))
+      for (const l of core.collections)
         c(l).onSnapshot(
           (s) => {
             S[l] = s.docs.map((x) => ({ ...x.data(), id: x.id }));
             if (!s.metadata.fromCache) {
               fresh.add(l);
-              if (fresh.size === Object.keys(S).length) {
+              if (fresh.size === core.collections.length) {
                 clearTimeout(slow);
                 note("");
               }
