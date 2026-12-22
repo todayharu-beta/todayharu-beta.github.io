@@ -236,6 +236,28 @@ if (window.HARU_BETA_OK) {
     return rows.some(x => x.id !== id && x.date === row.date && Number(x.amt) === row.amt);
   }
   const ledgerPending = new Set();
+  async function saveRecord(id, value, pictures, previous) {
+    if (pictures === undefined || (!pictures && !previous)) return put("records", id, value);
+    if (!LOCAL) {
+      toast("기기 저장소에 연결한 뒤 사진을 저장해 주세요.");
+      return false;
+    }
+    try {
+      await col("records").doc(id).set(value, (store) => {
+        const photos = pictures || [];
+        photos.forEach((photo, i) => store.put({src: photo.full}, "photos/" + backupPhotoId(id, i)));
+        if (previous) {
+          const count = 1 + (Array.isArray(previous.more) ? previous.more.length : 0);
+          for (let i = photos.length; i < count; i++)
+            if (i || previous.photo) store.delete("photos/" + backupPhotoId(id, i));
+        }
+      });
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  }
   const put = async (l, id, d, restoring = false) => {
     if (!col) {
       toast("아직 저장소에 연결되지 않았습니다.");
@@ -1181,10 +1203,7 @@ if (window.HARU_BETA_OK) {
           $("f-text").focus();
           return false;
         }
-        if (np)
-          for (let i = 0; i < np.length; i++)
-            if (!(await put("photos", i ? id + "_" + i : id, { src: np[i].full }))) return false;
-        const ok = await put("records", id, {
+        return saveRecord(id, {
           ...(r ? strip(r) : { at: Date.now(), photo: false, thumb: "" }),
           ...o,
           ...(r ? { edited: Date.now() } : {}),
@@ -1194,23 +1213,7 @@ if (window.HARU_BETA_OK) {
           ...(np === undefined
             ? {}
             : { photo: !!np, thumb: np ? np[0].thumb : "", more: np ? np.slice(1).map((x) => x.thumb) : [] }),
-        });
-        if (ok && np !== undefined && r && col) {
-          const n = np ? np.length : 0;
-          [
-            r.photo ? id : null,
-            ...(Array.isArray(r.more) ? r.more : []).map((_, i) => id + "_" + (i + 1)),
-          ].forEach(
-            (k, i) =>
-              k &&
-              i >= n &&
-              col("photos")
-                .doc(k)
-                .delete()
-                .catch(() => {}),
-          );
-        }
-        return ok;
+        }, np, r);
       },
       r && (() => del("records", r)),
     );
@@ -1555,12 +1558,7 @@ if (window.HARU_BETA_OK) {
     tick();
     const id = nid(),
       p = pic;
-    let ok = true;
-    if (p)
-      for (let i = 0; i < p.length && ok; i++)
-        ok = await put("photos", i ? id + "_" + i : id, { src: p[i].full });
-    if (ok)
-      ok = await put("records", id, {
+    const ok = await saveRecord(id, {
         date: today,
         at: Date.now(),
         text: t,
@@ -1573,7 +1571,7 @@ if (window.HARU_BETA_OK) {
         photo: !!p,
         thumb: p ? p[0].thumb : "",
         more: p ? p.slice(1).map((x) => x.thumb) : [],
-      });
+      }, p);
     $("save").disabled = false;
     if (ok) {
       $("text").value = "";
@@ -1932,9 +1930,14 @@ if (window.HARU_BETA_OK) {
   };
   $("imp").onclick = () => $("impf").click();
   let commitLocalBackup = null, readLocalBackup = null;
+  function registeredKey(key) {
+    if (typeof key !== "string" || !key.includes("/")) return false;
+    const name = key.slice(0, key.indexOf("/"));
+    return name === "photos" || Object.hasOwn(S, name);
+  }
   function snapshotEntries(keys, values, excluded) {
     if (keys.length !== values.length) throw Error("snapshot length");
-    return keys.flatMap((key, i) => key === excluded ? [] : [[key, values[i]]]);
+    return keys.flatMap((key, i) => key === excluded || !registeredKey(key) ? [] : [[key, values[i]]]);
   }
   const backupPhotoId = (id, i) => (i ? id + "_" + i : id);
   const backupThumbs = (r) => [r.thumb, ...(Array.isArray(r.more) ? r.more : [])].slice(0, PMAX);
@@ -2000,9 +2003,17 @@ if (window.HARU_BETA_OK) {
           backup.space43={app:"haruSpace",v:1,data,images};
         }
       } catch (_) { delete backup.space43; toast("하루 공간은 빼고 오늘 하루 기록만 백업합니다."); }
+      const json = JSON.stringify(backup);
+      let item = "";
+      try {
+        if (!readBackup(JSON.parse(json), (key) => { item = key; }).rows.length && !backup.space43)
+          return toast("불러올 기록이 없어 백업을 중단했습니다.");
+      } catch (_) {
+        return toast("백업 중단 · " + item + " 항목을 확인해 주세요. 원본은 그대로입니다.");
+      }
       const saveBackup = async () => {
         try {
-          await dl("haru-backup-" + today + ".json", JSON.stringify(backup));
+          await dl("haru-backup-" + today + ".json", json);
           markBackup();
         } catch (_) {
           toast("백업 파일을 만들지 못했습니다. 기기의 여유 공간을 확인해 주세요.");
@@ -2023,7 +2034,8 @@ if (window.HARU_BETA_OK) {
           );
         $("frm").querySelector(".go").textContent = "백업하기";
       }
-    } catch (_) {
+    } catch (err) {
+      if (err?.backupKey) return toast("백업 중단 · " + err.backupKey + " 항목을 확인해 주세요. 원본은 그대로입니다.");
       toast("저장된 기록이나 사진을 읽지 못해 백업을 중단했습니다. 기존 기록은 그대로입니다. 잠시 후 다시 시도해 주세요.");
     } finally {
       button.disabled = false;
@@ -2031,7 +2043,26 @@ if (window.HARU_BETA_OK) {
     }
   };
 
-  function readBackup(data) {
+  function backupLabel(key, value, entries = []) {
+    const name = key.split("/")[0];
+    if (name === "photos") {
+      const id = key.slice(7);
+      for (const [k, r] of entries) {
+        if (typeof k !== "string" || !k.startsWith("records/")) continue;
+        for (let i = 0; i < PMAX; i++)
+          if (backupPhotoId(k.slice(8), i) === id)
+            return backupLabel(k, r) + " 사진 " + (i + 1);
+      }
+      return "사진 " + id.slice(0, 40);
+    }
+    const label = {plans:"일정", records:"기록", spend:"지출", trips:"여행", study:"공부"}[name] || name;
+    const details = [value?.date, value?.start, value?.end, value?.title || value?.memo || value?.text || value?.name]
+      .filter(x => typeof x === "string" && x.trim()).map(x => x.trim().slice(0, 24));
+    if (name === "spend" && ["number","string"].includes(typeof value?.amt))
+      details.push(String(value.amt).slice(0, 20) + "원");
+    return label + " " + (details.length ? details.join(" ") + " (" + key.slice(0, 48) + ")" : key.slice(0, 48));
+  }
+  function readBackup(data, checking) {
     const rows = [],
       photos = new Map(),
       writes = [],
@@ -2044,13 +2075,19 @@ if (window.HARU_BETA_OK) {
         (data.photos != null && !Array.isArray(data.photos)))
       throw Error();
     for (const photo of data.photos || []) {
-      if (!backupId(photo) || !okImg(photo.src) || photos.has(photo.id)) throw Error();
+      if (!backupId(photo) || !okImg(photo.src) || photos.has(photo.id)) {
+        checking?.(backupId(photo) && Array.isArray(data.records)
+          ? backupLabel("photos/" + photo.id, photo, data.records.filter(backupId).map(r => ["records/" + r.id, r]))
+          : "사진 " + (photos.size + 1) + "번째");
+        throw Error();
+      }
       photos.set(photo.id, photo.src);
     }
     for (const name of Object.keys(S)) {
       if (data[name] === undefined) continue;
-      if (!Array.isArray(data[name])) throw Error();
+      if (!Array.isArray(data[name])) { checking?.(name); throw Error(); }
       for (const item of data[name]) {
+        checking?.(backupLabel(name + "/" + (typeof item?.id === "string" ? item.id : "ID 오류"), item));
         if (!backupId(item) || seen.has(name + "/" + item.id)) throw Error();
         seen.add(name + "/" + item.id);
         if (["records", "spend", "plans", "study", "zgames", "zrounds"].includes(name) && !backupDay(item.date))
@@ -2099,15 +2136,15 @@ if (window.HARU_BETA_OK) {
     e.target.value = "";
     if (!file) return;
     if (!col) return toast("기록을 불러온 뒤 다시 시도해 주세요.");
-    let batch;
+    let batch, item = "";
     try {
       const data = JSON.parse(await file.text());
-      batch = readBackup(data);
+      batch = readBackup(data, label => { item = label; });
       batch.hasSpace = !!data.space43;
     } catch (err) {
-      toast(err && err.message === "amount"
-        ? "금액이 0원이거나 올바르지 않은 지출이 있어 불러오지 않았습니다. 기존 기록은 그대로입니다."
-        : "파일 형식이나 기록이 올바르지 않습니다. 오늘 하루에서 받은 JSON 백업을 골라 주세요.");
+      if (item) return toast("불러오기 중단 · 백업 파일의 " + item +
+        (err?.message === "amount" ? " 금액이 올바르지 않습니다." : " 항목을 확인해 주세요."));
+      toast("파일 형식이 올바르지 않습니다. 오늘 하루에서 받은 JSON 백업을 골라 주세요.");
       return;
     }
     const { rows, writes, full, small, kept } = batch;
@@ -2134,7 +2171,8 @@ if (window.HARU_BETA_OK) {
         return true;
       } catch (err) {
         if (err && err.code === "quota_exceeded") fail(err);
-        else if (commitLocalBackup) toast("저장하지 못했습니다. 여유 공간과 백업 파일을 확인해 주세요.");
+        else if (err?.backupKey) toast("복원 전 원본을 보관할 수 없습니다. 이 기기의 " + err.backupKey + " 항목을 확인해 주세요.");
+        else if (commitLocalBackup) toast("기기 저장소에 복원하지 못했습니다. 잠시 후 다시 시도해 주세요.");
         else toast("저장 도중 연결이 끊겼습니다. " + completed + "건을 처리했습니다. 다시 시도해 주세요.");
         return false;
       } finally {
@@ -8564,6 +8602,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
       const [ks, vs] = await readLocalPairs();
       Object.keys(S).forEach((l) => (S[l] = []));
       ks.forEach((k, i) => {
+        if (!registeredKey(k)) return;
         const j = k.indexOf("/"),
           l = k.slice(0, j);
         if (Object.hasOwn(S, l)) S[l].push({ ...vs[i], id: k.slice(j + 1) });
@@ -8576,8 +8615,11 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
       doc: (id) => {
         const k = l + "/" + id;
         return {
-          set: async (v) => {
-            await tx("readwrite", (o) => o.put(v, k));
+          set: async (v, writePhotos) => {
+            await tx("readwrite", (o) => {
+              if (writePhotos) writePhotos(o);
+              return o.put(v, k);
+            });
             if (S[l]) {
               S[l] = S[l].filter((x) => x.id !== id).concat({ ...v, id });
               if (l === "prefs" && typeof bgSet === "function") bgSet();
@@ -8607,11 +8649,11 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
       const records = Object.fromEntries(Object.keys(S).map(name => [name, []]));
       const photos = new Map();
       keys.forEach((key, i) => {
-        if (typeof key !== "string") throw Error("key");
-        if (key === "__beta_pre_restore__") return;
+        if (!registeredKey(key)) return;
         const slash = key.indexOf("/"), name = key.slice(0, slash), id = key.slice(slash + 1);
         const value = values[i];
-        if (slash < 1 || !backupId({id}) || !value || typeof value !== "object" || Array.isArray(value)) throw Error("entry");
+        if (!backupId({id}) || !value || typeof value !== "object" || Array.isArray(value))
+          throw Object.assign(Error("entry"), {backupKey: backupLabel(key, value, keys.map((k,j) => [k, values[j]]))});
         if (name === "photos") photos.set(id, value);
         else if (Object.hasOwn(records, name)) records[name].push({...value, id});
         // Unknown or retired namespaces are left in storage and skipped, so one stray key cannot block a backup.
@@ -8621,8 +8663,8 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
     // Commit photographs and records together. The visible state changes once,
     // and only after IndexedDB confirms all writes have completed.
     commitLocalBackup = async (writes, rows) => {
-      // Preserve the exact pre-restore KV contents in the same atomic transaction.
-      // Reserved key is ignored by the existing record loader.
+      // Preserve the registered pre-restore entries in the same atomic transaction.
+      let snapshotError;
 
       await tx("readwrite", (store) => {
         try {
@@ -8633,19 +8675,22 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
               try {
                 const allKeys = q.result;
                 const entries = snapshotEntries(allKeys, values.result, "__beta_pre_restore__");
-                store.put({snapshotVersion:1,createdAt:new Date().toISOString(), entries}, "__beta_pre_restore__");
+                store.put(makeSnapshot(entries), recoveryKey);
                 for (const [name, id, v] of [...writes, ...rows]) {
                   const key = name + "/" + id;
                   if (v === null) store.delete(key); else store.put(v,key);
                 }
-              } catch (_) { store.transaction.abort(); }
+              } catch (err) {
+                snapshotError = err;
+                store.transaction.abort();
+              }
             };
           };
         } catch (err) {
           store.transaction.abort();
           throw err;
         }
-      });
+      }).catch(err => { throw snapshotError?.backupKey ? snapshotError : err; });
       const merged = new Map();
       for (const [name, id, v] of rows) {
         if (!merged.has(name)) merged.set(name, new Map(S[name].map((x) => [x.id, x])));
@@ -8656,25 +8701,35 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
       rComp();
       draw();
     };
-    // Beta-only recovery: exact KV snapshot, not a merge. Keep the current
+    // Beta-only recovery: registered KV snapshot, not a merge. Keep the current
     // state as the next recovery point in the same atomic transaction.
     const recoveryKey = "__beta_pre_restore__";
+    // Frozen f registry, including namespaces that were empty when captured.
+    const legacyNames = "spend records plans worries careers hobbies days reports prefs trips study work clock zgames zrounds zpets zplog photos".split(" ");
+    const makeSnapshot = entries => validateSnapshot({
+      snapshotVersion:1, createdAt:new Date().toISOString(), names:[...Object.keys(S), "photos"], entries
+    });
     const validateSnapshot = (snap) => {
       if (!snap || (snap.snapshotVersion !== undefined && snap.snapshotVersion !== 1) || !Array.isArray(snap.entries) || typeof snap.createdAt !== "string" ||
           !Number.isFinite(Date.parse(snap.createdAt))) throw Error("snapshot");
+      const names = snap.names === undefined ? legacyNames : snap.names;
+      if (!Array.isArray(names) || !names.length || names.some(n => typeof n !== "string" || !n || n.includes("/")))
+        throw Error("names");
       const seen = new Set();
+      const entries = [];
       for (const entry of snap.entries) {
         if (!Array.isArray(entry) || entry.length !== 2) throw Error("entry");
         const [key, value] = entry;
-        if (typeof key !== "string" || key === recoveryKey || seen.has(key) ||
-            !value || typeof value !== "object" || Array.isArray(value)) throw Error("key");
-        const slash = key.indexOf("/");
-        if (slash < 1 || !backupId({id:key.slice(slash+1)}) ||
-            !(Object.hasOwn(S,key.slice(0,slash)) || key.slice(0,slash) === "photos")) throw Error("namespace");
-        if (key.startsWith("photos/") && !okImg(value.src)) throw Error("photo");
+        if (key === recoveryKey) throw Error("key");
+        if (!registeredKey(key) || !names.includes(key.split("/")[0])) continue;
+        if (seen.has(key) || !backupId({id:key.slice(key.indexOf("/") + 1)}) ||
+            !value || typeof value !== "object" || Array.isArray(value) ||
+            (key.startsWith("photos/") && !okImg(value.src)))
+          throw Object.assign(Error("entry"), {backupKey: backupLabel(key, value, snap.entries)});
+        entries.push(entry);
         seen.add(key);
       }
-      return snap;
+      return {...snap, names, entries};
     };
     const recover = async () => {
       await tx("readwrite", (store) => {
@@ -8686,10 +8741,11 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
               const keys = q.result;
               const snap = validateSnapshot(values.result[keys.indexOf(recoveryKey)]);
               const current = snapshotEntries(keys, values.result, recoveryKey);
-              validateSnapshot({createdAt:new Date().toISOString(),entries:current});
-              store.clear();
+              const next = makeSnapshot(current);
+              for (const [key] of current)
+                if (snap.names.includes(key.split("/")[0])) store.delete(key);
               for (const [key,value] of snap.entries) store.put(value,key);
-              store.put({snapshotVersion:1,createdAt:new Date().toISOString(),entries:current},recoveryKey);
+              store.put(next, recoveryKey);
             } catch (_) { store.transaction.abort(); }
           };
         };
@@ -8709,7 +8765,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
       try {
         const snap = await tx("readonly",o=>o.get(recoveryKey));
         if (!snap) return toast("아직 복원 전 원본이 없습니다.");
-        validateSnapshot(snap);
+        const validated = validateSnapshot(snap);
         form("복원 전 상태로 되돌리기", [], {}, async () => {
           const dlg = $("dlg"), buttons = $("frm").querySelectorAll("button");
           const noCancel = e => e.preventDefault();
@@ -8720,10 +8776,10 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
           finally { buttons.forEach(b=>b.disabled=false); dlg.removeEventListener("cancel",noCancel); }
         });
         const summary = document.createElement("p");
-        summary.textContent = "복원 전 상태(저장 항목 " + snap.entries.length + "개)로 돌아갑니다. 현재 기록은 다음 복구 지점으로 보관됩니다. 화면 설정 등 별도 저장소는 변경하지 않습니다. 다른 베타 탭을 닫고 진행하세요.";
+        summary.textContent = "복원 전 상태(저장 항목 " + validated.entries.length + "개)로 돌아갑니다. 현재 기록은 다음 복구 지점으로 보관됩니다. 화면 설정 등 별도 저장소는 변경하지 않습니다. 다른 베타 탭을 닫고 진행하세요.";
         $("frm").querySelector("h2").after(summary);
         $("frm").querySelector(".go").textContent="되돌리기";
-      } catch (_) { toast("복구 원본을 확인할 수 없습니다."); }
+      } catch (err) { toast(err?.backupKey ? "되돌리기 중단 · 복구 원본의 " + err.backupKey + " 항목을 확인해 주세요." : "복구 원본을 확인할 수 없습니다."); }
     });
     document.querySelector("#v-me .col")?.append(exportButton,recoverButton);
     LOCAL = true;

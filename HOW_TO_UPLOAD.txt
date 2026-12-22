@@ -1,12 +1,21 @@
-오늘 하루 개발 베타 v0.6.0c 올리는 방법 (베타 전용, 정식 사이트 금지)
+today_haru v0.6.0f1-beta 업로드 안내
 
-1) 파일 3개(app.js, sw.js, beta-guard.js)를 여기에 올리고 Commit changes
-   https://github.com/todayharu-beta/todayharu-beta.github.io/upload/main
-2) 몇 분 뒤 https://todayharu-beta.github.io 에서 맨 위 띠가 'V0.6.0c'인지 확인
-   (안 바뀌면 앱을 완전히 닫았다 다시 열기)
+업로드 주소 (베타 저장소):
+https://github.com/todayharu-beta/todayharu-beta.github.io/upload/main
 
-휴대폰 확인 (가짜 기록만)
-- 나 탭 '전체 백업' 누르기 → 하루 공간을 베타에서 쓴 적이 없으면 질문 없이 바로 저장됨 (정상)
-- 지난번 순서(기록 → 백업 → 불러오기 → 되돌리기 2번)가 그대로 되는지
+업로드할 파일 (저장소 루트에 덮어쓰기):
+- app.js
+- sw.js
+- beta-guard.js
 
-문제가 생기면: 이전 haru_beta_v060b_upload.zip의 파일 3개를 다시 올리기. 기록은 지우지 마세요.
+업로드하지 않는 파일 (기록용 문서):
+- CHANGELOG.md
+- CLAUDE_REVIEW.md
+- TEST_REPORT.md
+- ROLLBACK.md
+- HOW_TO_UPLOAD.txt
+
+주의:
+- 이 패치는 베타 전용입니다. 정식 사이트(todayharu-app)에 올리지 마세요.
+- 세 파일을 한 번에 올려야 버전이 섞이지 않습니다.
+- 업로드 후 베타 주소에서 버전 표시가 "개발 베타 V0.6.0f1"로 바뀌었는지 확인하세요.
