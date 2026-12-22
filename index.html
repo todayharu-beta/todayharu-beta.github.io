@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-build="g3">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -33,10 +33,12 @@
     <script defer src="./ledger.js"></script>
     <script defer src="./storage.js"></script>
     <script defer src="./backup.js"></script>
+    <script defer src="./startup.js"></script>
     <script defer src="./app.js"></script>
   </head>
   <body>
-    <div class="app">
+    <p id="buildWarning" hidden role="alert">앱 파일 버전이 다르거나 누락됐습니다. 인터넷 연결 후 새로고침해 주세요. 사이트 데이터는 지우지 마세요.</p>
+    <div class="app" inert>
       <header class="top">
         <div class="topWrap">
           <h1>
@@ -820,6 +822,14 @@
               </p>
               <p class="sub" id="where"></p>
               <p class="sub" id="backupInfo"></p>
+              <section class="col recovery" id="recovery" hidden>
+                <output id="restoreResult"></output>
+                <strong id="snapshotInfo" aria-live="polite"></strong>
+                <div class="row" id="snapshotActions"></div>
+                <p class="sub">사진이 많으면 저장 공간이 두 배까지 필요해요. 원본을 내보낸 뒤 파일을 확인하고 지워 주세요.</p>
+                <p class="sub" id="persistInfo" aria-live="polite"></p>
+                <button id="persistRequest" type="button">영구 보존 요청</button>
+              </section>
               <p class="sub" id="keys">
                 단축키: <kbd>N</kbd> 새 기록 · <kbd>/</kbd> 기록 찾기 · <kbd>1</kbd>–<kbd>4</kbd> 화면 이동
               </p>

@@ -9,3 +9,5 @@ if (window.HARU_BETA_OK) {
 })();
 
 }
+
+(self.haruBuilds ??= {})["theme"] = "g3";

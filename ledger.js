@@ -62,3 +62,5 @@ if (window.HARU_BETA_OK) {
     };
   })();
 }
+
+(self.haruBuilds ??= {})["ledger"] = "g3";

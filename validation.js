@@ -71,3 +71,5 @@ if (window.HARU_BETA_OK) {
       backupId, backupLabel, validAmount, validTransaction, validateRow });
   })();
 }
+
+(self.haruBuilds ??= {})["validation"] = "g3";

@@ -171,3 +171,5 @@ if (window.HARU_BETA_OK) {
       buildBackup, serializeBackup, readBackup });
   })();
 }
+
+(self.haruBuilds ??= {})["backup"] = "g3";

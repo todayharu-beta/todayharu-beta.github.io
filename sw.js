@@ -1,7 +1,7 @@
 importScripts("./beta-config.js");
 if (!HARU_BETA_ALLOWED(location) || new URL(self.registration.scope).pathname !== "/") throw new Error("Beta host required");
 // 오늘 하루 - 오프라인에서도 열리도록 화면 파일을 보관합니다. 기록 자체는 휴대폰 저장소(IndexedDB)에 있습니다.
-const C = "haru-beta-20261222-v060g2";
+const C = "haru-beta-20261222-v060g3";
 const CORE = [
   "./",
   "./index.html",
@@ -14,6 +14,7 @@ const CORE = [
   "./ledger.js",
   "./storage.js",
   "./backup.js",
+  "./startup.js",
   "./app.js",
   "./beta-config.js",
   "./beta-guard.js",
@@ -29,7 +30,7 @@ self.addEventListener("install", (e) => {
   e.waitUntil(
     caches
       .open(C)
-      .then((c) => c.addAll(CORE))
+      .then((c) => c.addAll(CORE.map(path => new Request(path, {cache:"reload"}))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -52,13 +53,7 @@ self.addEventListener("fetch", (e) => {
   // 화면(html)은 새 버전을 먼저 받고, 인터넷이 안 되면 보관본을 엽니다.
   if (q.mode === "navigate" || (u.origin === location.origin && /\.(css|js)$/.test(u.pathname))) {
     e.respondWith(
-      fetch(q)
-        .then((r) => {
-          if (!r.ok) return r;
-          const k = r.clone();
-          caches.open(C).then((c) => c.put(q, k));
-          return r;
-        })
+      fetch(q, {cache:"no-cache"})
         .catch(() =>
           caches.open(C).then(c => c.match(q).then(r => r || (q.mode === "navigate" ? c.match("./").then(x => x || Response.error()) : Response.error()))),
         ),

@@ -30,3 +30,5 @@ if (window.HARU_BETA_OK) {
       collections, names, registeredKey, emptyRecords, S, PMAX };
   })();
 }
+
+(self.haruBuilds ??= {})["schema"] = "g3";

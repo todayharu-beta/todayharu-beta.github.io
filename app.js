@@ -1,4 +1,13 @@
+window.HARU_BETA_OK = window.haruReady === true && document.documentElement.dataset.build === "g3";
+if (!window.HARU_BETA_OK && document.getElementById("buildWarning")) {
+  document.getElementById("buildWarning").hidden = false;
+} else if (!window.HARU_BETA_OK) {
+  document.body.textContent = "앱 파일 버전이 다릅니다. 인터넷 연결 후 새로고침해 주세요. 사이트 데이터는 지우지 마세요.";
+}
 if (window.HARU_BETA_OK) {
+  window.haruStarted = true;
+  document.getElementById("buildWarning").remove();
+  document.querySelector(".app").inert = false;
 {
   const $ = (i) => document.getElementById(i),
     esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -1020,6 +1029,7 @@ if (window.HARU_BETA_OK) {
   const draw = () => ({ today: rToday, days: rDays, worries: rW, me: rMe })[cur()]();
   const route = () => {
     const c = cur();
+    if (c === "me" && recoveryStore) refreshRecovery();
     V.forEach((v) => ($("v-" + v).hidden = v !== c));
     document
       .querySelectorAll("nav a")
@@ -1930,6 +1940,33 @@ if (window.HARU_BETA_OK) {
     }
   };
 
+  let recoveryStore;
+  function verification(result, external = false) {
+    if (!result.ok && external) return "저장 후 검증에 실패했습니다. 이번 복원 직전 상태는 확인한 외부 전체 백업 파일을 사용하세요.";
+    if (!result.ok) return "저장 후 건수·금액·사진 검증에 실패했습니다. 기록을 확인하고 필요하면 복구 원본으로 되돌리거나 외부 백업을 사용하세요.";
+    return "검증 완료 · 설정 제외 " + result.count + "건 · 지출 합계 " +
+      BigInt(result.amount).toLocaleString("ko-KR") + "원 · 사진 " + result.photos + "장" +
+      (result.refreshFailed ? " · 화면을 새로고침해 주세요." : "");
+  }
+  async function refreshRecovery() {
+    try {
+      const snap = await recoveryStore.readSnapshot();
+      const kb = snap ? new Blob([JSON.stringify(snap)]).size / 1024 : 0;
+      $("snapshotInfo").textContent = snap ? "복구 원본 있음 · " +
+        new Date(snap.createdAt).toLocaleString("ko-KR") + " · JSON " +
+        (kb >= 1024 ? (kb / 1024).toFixed(1) + " MB" : kb.toFixed(1) + " KB") : "복구 원본 없음";
+      $("snapshotActions").hidden = !snap;
+    } catch (_) { $("snapshotInfo").textContent = "복구 원본 확인 실패"; }
+  }
+  async function verifyExternal(file) {
+    const data = JSON.parse(await file.text());
+    readBackup(data);
+    const {copy, entries} = await recoveryStore.externalState();
+    const {backup} = await core.buildBackup(copy, col);
+    if (!core.names.every(name => JSON.stringify(data[name]) === JSON.stringify(backup[name])))
+      throw Error("mismatch");
+    return entries;
+  }
   $("impf").onchange = async (e) => {
     const file = e.target.files[0];
     e.target.value = "";
@@ -1948,6 +1985,11 @@ if (window.HARU_BETA_OK) {
     }
     const { rows, writes, full, small, kept } = batch;
     if (!rows.length) return toast(batch.hasSpace ? "오늘 하루 기록이 없어요. 하루 공간에서 같은 파일을 불러오세요." : "불러올 기록이 없는 파일입니다.");
+    let checkpoint, external;
+    if (commitLocalBackup) {
+      try { checkpoint = (await recoveryStore.readSnapshot())?.createdAt ?? null; }
+      catch (_) { return toast("복구 원본 확인 실패 · 복원을 중단했습니다."); }
+    }
     form("백업 불러오기", [], {}, async () => {
       const dlg = $("dlg"),
         buttons = $("frm").querySelectorAll("button");
@@ -1957,7 +1999,21 @@ if (window.HARU_BETA_OK) {
       let completed = 0;
       try {
         if (commitLocalBackup) {
-          await commitLocalBackup(writes, rows);
+          let proof;
+          if (external) {
+            try { proof = await verifyExternal(external.files[0]); }
+            catch (_) {
+              toast("현재 기록·사진과 일치하는 전체 백업 파일이 필요합니다.");
+              return false;
+            }
+            if (!await storageConfirm("외부 백업이 현재 기록과 일치합니다. 이번 복원 전 상태는 기기에 보관되지 않으며 기존 원본은 그대로 남습니다. 계속할까요?", "원본 없이 복원", "취소")) return false;
+          }
+          const result = await commitLocalBackup(writes, rows, checkpoint, proof);
+          refreshRecovery();
+          const message = verification(result, !!external);
+          $("restoreResult").textContent = message;
+          toast(message);
+          return true;
         } else {
           for (const [name, id, v] of [...writes, ...rows]) {
             const doc = col(name).doc(id);
@@ -1969,8 +2025,21 @@ if (window.HARU_BETA_OK) {
         toast(rows.length + "개 항목을 불러왔습니다.");
         return true;
       } catch (err) {
-        if (err && err.code === "quota_exceeded") fail(err);
+        if (err?.code === "quota_exceeded" && commitLocalBackup && !external) {
+          const label = document.createElement("label");
+          summary.textContent = mergeSummary + " 기존 복구 원본은 그대로 남습니다.";
+          label.textContent = "공간 부족으로 중단했습니다. 공간을 확보하거나 먼저 현재 기록의 전체 백업을 외부에 저장하세요. 파일이 없으면 취소 후 백업하고 다시 시도하세요. 준비한 파일을 선택하세요.";
+          external = document.createElement("input");
+          external.type = "file";
+          external.accept = ".json,application/json";
+          external.required = true;
+          label.append(external);
+          summary.after(label);
+          $("frm").querySelector(".go").textContent = "외부 백업 확인";
+          $("formCancel").focus();
+        } else if (err?.code === "quota_exceeded") fail(err);
         else if (err?.backupKey) toast("복원 전 원본을 보관할 수 없습니다. 이 기기의 " + err.backupKey + " 항목을 확인해 주세요.");
+        else if (err?.message === "changed") toast("기록이 바뀌었습니다. 취소 후 다시 시도하세요.");
         else if (commitLocalBackup) toast("기기 저장소에 복원하지 못했습니다. 여유 공간을 확인하고 다시 시도해 주세요.");
         else toast("저장 도중 연결이 끊겼습니다. " + completed + "건을 처리했습니다. 다시 시도해 주세요.");
         return false;
@@ -1988,6 +2057,9 @@ if (window.HARU_BETA_OK) {
       (small ? " 사진 " + small + "장은 작은 크기로만 복원됩니다." : "") +
       (kept ? " 확대용 사진이 빠진 기록 " + kept + "개는 이 기기의 사진을 유지합니다." : "") + (batch.hasSpace ? " 통합 파일입니다. 완료 후 하루 공간 백업 메뉴에서 같은 파일을 선택하세요." : "");
     $("frm").querySelector("h2").after(summary);
+    const mergeSummary = summary.textContent;
+    if (checkpoint !== null && commitLocalBackup)
+      summary.textContent += " 기존 복구 원본이 현재 기록으로 교체됩니다. 보관하려면 취소 후 원본을 내보내세요.";
     $("frm").querySelector(".go").textContent = "불러오기";
   };
 
@@ -8385,50 +8457,98 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
       draw();
     });
     ({ col, readLocalBackup, commitLocalBackup } = storage);
+    recoveryStore = storage;
     const { readSnapshot, recover } = storage;
+    $("recovery").hidden = false;
+    if (cur() === "me") refreshRecovery();
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.textContent = "원본 지우기";
+    removeButton.onclick = async () => {
+      try {
+        const snap = await readSnapshot();
+        if (!snap) return refreshRecovery();
+        if (!await storageConfirm("복구 원본을 지우면 되돌릴 수 없습니다. 현재 기록은 유지됩니다. 먼저 원본 내보내기를 권합니다. 내보낸 백업을 불러오면 되돌리기와 달리 현재 기록에 합쳐집니다. 지울까요?", "원본 지우기", "취소")) return;
+        await storage.deleteSnapshot(snap.createdAt);
+        refreshRecovery();
+      } catch (_) { toast("원본을 지우지 못했습니다. 상태를 다시 확인해 주세요."); }
+    };
     const exportButton = document.createElement("button");
-    exportButton.type="button"; exportButton.textContent="베타 복원 전 원본 내보내기";
+    exportButton.type="button"; exportButton.textContent="원본 내보내기";
     exportButton.addEventListener("click", async () => {
-      try { const snap=await readSnapshot();
+      let snap;
+      async function exportRaw(item) {
+        if (await storageConfirm("복구 원본의 " + item + " 항목을 확인해 주세요. 일반 백업으로 불러올 수 없는 원본 JSON을 그대로 저장할까요?", "원본 JSON 저장", "취소"))
+          await dl("haru-beta-pre-restore-raw.json", JSON.stringify(snap));
+      }
+      try { snap=await readSnapshot();
         if (!snap) return toast("아직 복원 전 원본이 없습니다.");
-        await dl("haru-beta-pre-restore.json",JSON.stringify(snap));
-      } catch (_) { toast("원본 내보내기 실패"); }
+        let entries;
+        try { ({entries} = validateSnapshot(snap)); }
+        catch (err) { return await exportRaw(err.backupKey || "원본 구조"); }
+        const copy = core.readEntries(entries.map(([key]) => key), entries.map(([,value]) => value));
+        const {backup, small} = await core.buildBackup(copy, col);
+        backup.createdAt = snap.createdAt;
+        const {json, empty, invalid} = core.serializeBackup(backup, MOOD);
+        if (!json) return await exportRaw(invalid || (empty ? "빈 기록" : "저장 형식"));
+        if (small && !await storageConfirm("작은 사진만 있는 항목이 있습니다. 내보낼까요?", "내보내기", "취소")) return;
+        await dl("haru-beta-pre-restore.json",json);
+      } catch (err) {
+        if (snap && err?.backupKey) return exportRaw(err.backupKey).catch(() => toast("원본 내보내기 실패"));
+        toast("원본 내보내기 실패");
+      }
     });
     const recoverButton = document.createElement("button");
-    recoverButton.type="button"; recoverButton.textContent="베타 복원 전 상태로 되돌리기";
+    recoverButton.type="button"; recoverButton.textContent="베타 복구 원본으로 되돌리기";
     recoverButton.addEventListener("click", async () => {
       try {
         const snap = await readSnapshot();
         if (!snap) return toast("아직 복원 전 원본이 없습니다.");
         const validated = validateSnapshot(snap);
-        form("복원 전 상태로 되돌리기", [], {}, async () => {
+        form("복구 원본으로 되돌리기", [], {}, async () => {
           const dlg = $("dlg"), buttons = $("frm").querySelectorAll("button");
           const noCancel = e => e.preventDefault();
           dlg.addEventListener("cancel",noCancel);
           buttons.forEach(b=>b.disabled=true);
-          try { await recover(); location.reload(); return true; }
+          try {
+            const result = await recover(snap.createdAt);
+            await storageConfirm(verification(result), "확인", "닫기");
+            location.reload();
+            return true;
+          }
           catch (err) {
             if (err?.backupKey) toast("되돌리기 중단 · 이 기기의 " + err.backupKey + " 항목을 확인해 주세요. 기존 기록은 유지됩니다.");
             else if (err?.code === "quota_exceeded") fail(err);
+            else if (err?.message === "changed") toast("기록이 바뀌었습니다. 취소 후 다시 시도하세요.");
             else toast("되돌리지 못했습니다. 기존 기록은 유지됩니다. 여유 공간을 확인해 주세요.");
             return false;
           }
           finally { buttons.forEach(b=>b.disabled=false); dlg.removeEventListener("cancel",noCancel); }
         });
         const summary = document.createElement("p");
-        summary.textContent = "복원 전 상태(저장 항목 " + validated.entries.length + "개)로 돌아갑니다. 현재 기록은 다음 복구 지점으로 보관됩니다. 화면 설정 등 별도 저장소는 변경하지 않습니다. 다른 베타 탭을 닫고 진행하세요.";
+        summary.textContent = new Date(snap.createdAt).toLocaleString("ko-KR") + "에 만든 원본(저장 항목 " + validated.entries.length + "개)로 돌아갑니다. 기존 복구 원본이 현재 기록으로 교체됩니다. 화면 설정 등 별도 저장소는 변경하지 않습니다. 다른 베타 탭을 닫고 진행하세요.";
         $("frm").querySelector("h2").after(summary);
         $("frm").querySelector(".go").textContent="되돌리기";
       } catch (err) { toast(err?.backupKey ? "되돌리기 중단 · 복구 원본의 " + err.backupKey + " 항목을 확인해 주세요." : "복구 원본을 확인할 수 없습니다."); }
     });
-    document.querySelector("#v-me .col")?.append(exportButton,recoverButton);
+    $("snapshotActions").append(exportButton,recoverButton,removeButton);
     LOCAL = true;
     $("lm").hidden = false;
     document.body.classList.add("local");
     G.no = "구글과 카카오톡 일정, AI 리포트는 Claude에 로그인해서 열 때만 쓸 수 있습니다.";
-    try {
-      navigator.storage && navigator.storage.persist && navigator.storage.persist();
-    } catch (_) {}
+    async function persistence() {
+      const info = $("persistInfo");
+      try {
+        const api = navigator.storage;
+        if (!api?.persist) { info.textContent = "영구 보존 미지원"; return; }
+        const granted = await api.persist();
+        const active = api.persisted ? await api.persisted() : granted;
+        info.textContent = active ? "영구 보존 허용됨" : "영구 보존 미허용 · 정기적으로 백업해 주세요.";
+        $("persistRequest").hidden = active;
+      } catch (_) { info.textContent = "영구 보존 확인 실패 · 별도 백업을 권장합니다."; }
+    }
+    $("persistRequest").onclick = persistence;
+    persistence();
     note("");
     if (typeof bgSet === "function") bgSet();
     rComp();

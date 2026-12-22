@@ -83,9 +83,39 @@ if (window.HARU_BETA_OK) {
       });
       const readLocalBackup = async () => readEntries(...await readLocalPairs());
       const readSnapshot = () => tx("readonly", store => store.get(recoveryKey));
+      const checkPoint = (snap, expected) => {
+        if (expected !== undefined && (snap?.createdAt ?? null) !== expected)
+          throw Error("changed");
+      };
+      const deleteSnapshot = expected => tx("readwrite", store => {
+        const q = store.get(recoveryKey);
+        q.onsuccess = () => {
+          if (!q.result || q.result.createdAt !== expected) return store.transaction.abort();
+          store.delete(recoveryKey);
+        };
+      });
+      function totals(entries) {
+        let count = 0, amount = 0n, photos = 0;
+        for (const [key, value] of entries) {
+          if (key.startsWith("photos/")) photos++;
+          else if (!key.startsWith("prefs/")) count++;
+          if (key.startsWith("spend/")) {
+            const n = core.spendingAmount(value);
+            if (Number.isInteger(n)) amount += BigInt(n);
+          }
+        }
+        return {count, amount:String(amount), photos};
+      }
+      async function verify(expected) {
+        try {
+          const actual = totals(snapshotEntries(...await readLocalPairs(), recoveryKey));
+          return {...actual, ok:JSON.stringify(actual) === JSON.stringify(totals(expected))};
+        } catch (_) { return {ok:false}; }
+      }
       // Commit photographs and records together. The visible state changes once,
       // and only after IndexedDB confirms all writes have completed.
-      const commitLocalBackup = async (writes, rows) => {
+      const commitLocalBackup = async (writes, rows, checkpoint, externalEntries) => {
+        let expected;
         // Preserve the registered pre-restore entries in the same atomic transaction.
         let snapshotError;
 
@@ -98,11 +128,17 @@ if (window.HARU_BETA_OK) {
                 try {
                   const allKeys = q.result;
                   const entries = snapshotEntries(allKeys, values.result, recoveryKey);
-                  store.put(makeSnapshot(entries), recoveryKey);
+                  checkPoint(values.result[allKeys.indexOf(recoveryKey)], checkpoint);
+                  if (externalEntries !== undefined) {
+                    // Abort if another tab wrote anything since file verification.
+                    if (JSON.stringify(entries) !== externalEntries) throw Error("changed");
+                  } else store.put(makeSnapshot(entries), recoveryKey);
+                  expected = new Map(entries);
                   for (const [name, id, v] of [...writes, ...rows]) {
                     const key = name + "/" + id;
                     if (!registeredKey(key)) continue;
-                    if (v === null) store.delete(key); else store.put(v,key);
+                    if (v === null) { store.delete(key); expected.delete(key); }
+                    else { store.put(v,key); expected.set(key,v); }
                   }
                 } catch (err) {
                   snapshotError = err;
@@ -114,7 +150,7 @@ if (window.HARU_BETA_OK) {
             store.transaction.abort();
             throw err;
           }
-        }).catch(err => { throw snapshotError?.backupKey ? snapshotError : err; });
+        }).catch(err => { throw snapshotError?.name === "QuotaExceededError" ? {code:"quota_exceeded"} : snapshotError || err; });
         const merged = new Map();
         for (const [name, id, v] of rows) {
           if (!collections.includes(name)) continue;
@@ -122,11 +158,14 @@ if (window.HARU_BETA_OK) {
           merged.get(name).set(id, { ...v, id });
         }
         for (const [name, items] of merged) S[name] = [...items.values()];
-        restored();
+        const result = await verify(expected);
+        try { restored(); } catch (_) { result.refreshFailed = true; }
+        return result;
       };
       // Beta-only recovery: registered KV snapshot, not a merge. Keep the current
       // state as the next recovery point in the same atomic transaction.
-      const recover = async () => {
+      const recover = async checkpoint => {
+        let expected;
         let snapshotError;
         await tx("readwrite", (store) => {
           const q = store.getAllKeys();
@@ -137,6 +176,8 @@ if (window.HARU_BETA_OK) {
                 const keys = q.result;
                 const snap = validateSnapshot(values.result[keys.indexOf(recoveryKey)]);
                 const current = snapshotEntries(keys, values.result, recoveryKey);
+                checkPoint(snap, checkpoint);
+                expected = [...current.filter(([key]) => !snap.names.includes(key.split("/")[0])), ...snap.entries];
                 const next = makeSnapshot(current);
                 for (const [key] of current)
                   if (snap.names.includes(key.split("/")[0])) store.delete(key);
@@ -148,9 +189,14 @@ if (window.HARU_BETA_OK) {
               }
             };
           };
-        }).catch(err => { throw snapshotError?.backupKey ? snapshotError : err; });
+        }).catch(err => { throw snapshotError?.name === "QuotaExceededError" ? {code:"quota_exceeded"} : snapshotError || err; });
+        return verify(expected);
       };
-      return { col, readLocalBackup, commitLocalBackup, readSnapshot, recover };
+      const externalState = async () => {
+        const pairs = await readLocalPairs();
+        return {copy: readEntries(...pairs), entries:JSON.stringify(snapshotEntries(...pairs, recoveryKey))};
+      };
+      return { deleteSnapshot, externalState, col, readLocalBackup, commitLocalBackup, readSnapshot, recover };
     };
     core.writeRecord = (col, id, value, pictures, previous) =>
       col("records").doc(id).set(value, (store) => {
@@ -164,3 +210,5 @@ if (window.HARU_BETA_OK) {
       });
   })();
 }
+
+(self.haruBuilds ??= {})["storage"] = "g3";
