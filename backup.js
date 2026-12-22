@@ -47,7 +47,7 @@ if (window.HARU_BETA_OK) {
       }
       return {...snap, names, entries};
     };
-    function readBackup(data, checking, MOOD) {
+    function readBackup(data, checking, MOOD, checkLinks = true) {
       const rows = [],
         photos = new Map(),
         writes = [],
@@ -102,6 +102,16 @@ if (window.HARU_BETA_OK) {
             }
           }
           rows.push([name, id, v]);
+        }
+      }
+      if (checkLinks && data.spend) {
+        const fileSpend = new Map();
+        for (const [name, id, row] of rows) if (name === "spend") fileSpend.set(id, row);
+        for (const [id, row] of fileSpend) {
+          if (!core.validRefundLink(fileSpend, id, row)) {
+            checking?.(backupLabel("spend/" + id, row));
+            throw Error("refundOf");
+          }
         }
       }
       return { rows, writes, full, small, kept };
@@ -160,7 +170,7 @@ if (window.HARU_BETA_OK) {
       const json = JSON.stringify(backup);
       let item = "";
       try {
-        if (!readBackup(JSON.parse(json), key => { item = key; }, MOOD).rows.length && !backup.space43)
+        if (!readBackup(JSON.parse(json), key => { item = key; }, MOOD, false).rows.length && !backup.space43)
           return { empty: true };
       } catch (_) {
         return { invalid: item };
@@ -172,4 +182,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["backup"] = "g3";
+(self.haruBuilds ??= {})["backup"] = "v070a-budget1";

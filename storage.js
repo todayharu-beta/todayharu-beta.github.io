@@ -211,4 +211,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["storage"] = "g3";
+(self.haruBuilds ??= {})["storage"] = "v070a-budget1";

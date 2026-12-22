@@ -1,4 +1,4 @@
-window.HARU_BETA_OK = window.haruReady === true && document.documentElement.dataset.build === "g3";
+window.HARU_BETA_OK = window.haruReady === true && document.documentElement.dataset.build === "v070a-budget1";
 if (!window.HARU_BETA_OK && document.getElementById("buildWarning")) {
   document.getElementById("buildWarning").hidden = false;
 } else if (!window.HARU_BETA_OK) {
@@ -803,10 +803,63 @@ if (window.HARU_BETA_OK) {
     ).join("");
   }
   const spendOf = (date) => S.spend.filter((x) => isSpending(x) && x.date === date).sort((a, b) => b.at - a.at);
-  const spendRows = (SP) =>
+  const scopeField = { k: "budgetScope", l: "예산 범위", t: "select", o: [["daily", "일상"], ["special", "특별"]] };
+  const kindLabels = { expense: "지출", income: "수입", refund: "환불" };
+  function renderMoney() {
+    const selected = $("moneyMonth").value;
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(selected) ? selected : today.slice(0, 7);
+    $("moneyMonth").value = month;
+    const prev = core.previousMonth(month);
+    const current = core.moneyMonth(S.spend, month), last = core.moneyMonth(S.spend, prev);
+    const labels = { income: "수입", expense: "지출", refund: "환불", net: "순지출", daily: "일상", special: "특별" };
+    $("moneyReport").innerHTML = `<table><thead><tr><th>구분</th><th>${month}</th><th>${prev}</th></tr></thead>
+      <tbody>${Object.entries(labels).map(([key, label]) =>
+        `<tr><th scope="row">${label}</th><td>${won(current[key])}</td><td>${won(last[key])}</td></tr>`).join("")}</tbody></table>
+      <p class="sub">순지출은 지출에서 환불을 뺀 금액입니다. 일상과 특별도 각각 환불을 반영합니다.</p>`;
+    const budgets = pv("moneyBudget_" + month);
+    const report = $("moneyBudgets");
+    report.innerHTML = ["daily", "special"].map(key => {
+      const status = core.budgetStatus(current[key], budgets?.[key]);
+      if (!status) return "";
+      const { used, limit, remaining, excess } = status;
+      return `<p class="money-budget"><strong>${labels[key]} 예산 ${won(limit)}</strong><br>
+        사용액 ${won(used)} · 남은 금액 ${won(remaining)}<br>
+        ${excess ? `<strong class="money-over">${won(excess)} 초과</strong>` : remaining ? "예산 이내" : "예산 소진"}</p>`;
+    }).join("");
+    report.hidden = !report.innerHTML;
+    const rows = S.spend.filter(x => x.date.startsWith(month + "-"))
+      .sort((a,b) => b.date.localeCompare(a.date) || b.at - a.at);
+    $("moneyCount").textContent = rows.length + "건";
+    $("moneyRows").innerHTML = spendRows(rows, true) || '<p class="empty">이달 거래가 없습니다.</p>';
+  }
+  $("moneyBudgetEdit").onclick = () => {
+    const month = $("moneyMonth").value;
+    const id = "moneyBudget_" + month;
+    form(month + " 월 예산 설정", [
+      { k: "daily", l: "일상 예산(원)", ph: "비우면 예산 해제" },
+      { k: "special", l: "특별 예산(원)", ph: "비우면 예산 해제" },
+    ], pv(id) || {}, async values => {
+      const v = {};
+      for (const [key, value] of Object.entries(values)) {
+        if (value && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)))) {
+          const input = $("f-" + key);
+          input.setCustomValidity("0 이상의 정수로 입력해 주세요.");
+          input.oninput = () => input.setCustomValidity("");
+          input.reportValidity();
+          return false;
+        }
+        v[key] = value ? Number(value) : null;
+      }
+      return put("prefs", id, { v });
+    });
+    for (const key of ["daily", "special"]) $("f-" + key).inputMode = "numeric";
+  };
+  $("moneyMonth").onchange = renderMoney;
+  $("moneyAdd").onclick = () => sF(null, $("moneyMonth").value === today.slice(0, 7) ? today : $("moneyMonth").value + "-01", true);
+  const spendRows = (SP, detail = false) =>
     SP.map(
       (x) =>
-        `<div class="hob"><p>${esc(x.memo || "메모 없음")}</p><b>${esc(won(x.amt))}</b><button type="button" class="ed" data-es="${esc(x.id)}">고치기</button></div>`,
+        `<div class="hob"><p>${detail ? `<small>${esc(x.date.slice(5))} · ${kindLabels[core.ledgerKind(x)]} · ${x.budgetScope === "special" ? "특별" : "일상"}</small><br>` : x.budgetScope === "special" ? "특별 · " : ""}${esc(x.memo || "메모 없음")}</p><b>${esc(won(x.amt))}</b><button type="button" class="ed" data-es="${esc(x.id)}">고치기</button></div>`,
     ).join("");
   function dateSpend(date) {
     const expenses = spendOf(date);
@@ -1278,22 +1331,34 @@ if (window.HARU_BETA_OK) {
     toast("금액은 3500처럼 1원 이상의 정수로 적어 주세요.");
     return null;
   }
-  const sF = (x, date) => {
+  const sF = (x, date, fromMoney = false) => {
+    const enabled = !cHid().includes("money");
+    const kinds = Object.entries(kindLabels).filter(([kind]) =>
+      x?.id.startsWith("oh_") ? kind === core.ledgerKind(x) : enabled || kind !== "income");
     form(
-      x ? "쓴 돈 고치기" : "지출 추가",
+      x ? "거래 고치기" : "거래 추가",
       [
+        { k: "kind", l: "거래 유형", t: "select", o: kinds },
+        { k: "refundOf", l: "원거래 (선택)", t: "select", o: [["", "연결 안 함"]] },
         { k: "amt", l: "금액 (원)", req: 1 },
-        { k: "memo", l: "쓴 곳" },
+        { k: "memo", l: "메모" },
         { k: "date", l: "날짜", t: "date", req: 1 },
+        ...(enabled ? [scopeField] : []),
       ],
-      x || { date },
-      async (o) => {
-        const neg = !!(x && +x.amt < 0), raw = readWon(String(o.amt).replace(/^-/, "")), amt = raw ? (neg ? -raw : raw) : null;
+      x ? { ...x, kind: core.ledgerKind(x), amt: Math.abs(x.amt) } : { date },
+      async ({ kind, refundOf, ...o }) => {
+        const raw = readWon(o.amt), amt = kind === "refund" ? -raw : raw;
         if (!amt) {
           $("f-amt").focus();
           return false;
         }
-        const ok = await put("spend", x ? x.id : nid(), { ...(x ? strip(x) : { at: Date.now() }), ...o, amt });
+        const ok = await put("spend", x ? x.id : nid(), { ...(x ? strip(x) : { at: Date.now() }), ...o, amt,
+          ledger: { ...x?.ledger, kind }, refundOf: kind === "refund" && refundOf ? refundOf : null });
+        if (ok && kind === "income") toast("수입은 돈 관리 카드에서 볼 수 있습니다.");
+        if (ok && (fromMoney || cur() !== "days" && !$("money").hidden)) {
+          $("moneyMonth").value = o.date.slice(0, 7);
+          renderMoney();
+        }
         if (ok && cur() === "days" && o.date !== sel) {
           sel = o.date;
           mon = sel.slice(0, 7);
@@ -1305,6 +1370,26 @@ if (window.HARU_BETA_OK) {
       x && (() => del("spend", x)),
     );
     $("f-amt").inputMode = "numeric";
+    $("f-kind").onchange = () => {
+      const select = $("f-refundOf");
+      select.parentElement.hidden = $("f-kind").value !== "refund";
+      if (select.parentElement.hidden || select.dataset.loaded) return;
+      select.dataset.loaded = "1";
+      const recent = S.spend.filter(r => r.id !== x?.id && core.ledgerKind(r) === "expense")
+        .sort((a,b) => b.date.localeCompare(a.date) || (b.at || 0) - (a.at || 0)).slice(0, 50);
+      const linked = x?.refundOf && get("spend", x.refundOf);
+      if (linked && core.ledgerKind(linked) === "expense" && !recent.includes(linked)) recent.push(linked);
+      for (const r of recent) select.add(new Option(r.date + " · " + won(r.amt) + " · " + (r.memo || "메모 없음"), r.id));
+      if (x?.refundOf && !linked) select.add(new Option("원거래 없음 · 기존 연결 유지", x.refundOf));
+      if (linked && core.ledgerKind(linked) !== "expense")
+        select.add(new Option("잘못된 연결 · 해제하거나 다시 선택해 주세요", x.refundOf));
+      if (x?.refundOf) select.value = x.refundOf;
+    };
+    $("f-kind").onchange();
+    $("f-refundOf").onchange = () => {
+      const source = get("spend", $("f-refundOf").value);
+      if (source && $("f-budgetScope")) $("f-budgetScope").value = source.budgetScope || "daily";
+    };
   };
   $("spf").onsubmit = async (e) => {
     e.preventDefault();
@@ -1313,7 +1398,8 @@ if (window.HARU_BETA_OK) {
       $("spa").focus();
       return;
     }
-    if (await put("spend", nid(), { date: today, at: Date.now(), amt: a, memo: $("spm").value.trim() })) {
+    if (await put("spend", nid(), { date: today, at: Date.now(), amt: a, budgetScope: $("quickScope").value, memo: $("spm").value.trim() })) {
+      $("quickScope").value = "daily";
       $("spa").value = "";
       $("spm").value = "";
       toast("적었습니다.");
@@ -1960,7 +2046,7 @@ if (window.HARU_BETA_OK) {
   }
   async function verifyExternal(file) {
     const data = JSON.parse(await file.text());
-    readBackup(data);
+    core.readBackup(data, null, MOOD, false);
     const {copy, entries} = await recoveryStore.externalState();
     const {backup} = await core.buildBackup(copy, col);
     if (!core.names.every(name => JSON.stringify(data[name]) === JSON.stringify(backup[name])))
@@ -2057,6 +2143,9 @@ if (window.HARU_BETA_OK) {
       (small ? " 사진 " + small + "장은 작은 크기로만 복원됩니다." : "") +
       (kept ? " 확대용 사진이 빠진 기록 " + kept + "개는 이 기기의 사진을 유지합니다." : "") + (batch.hasSpace ? " 통합 파일입니다. 완료 후 하루 공간 백업 메뉴에서 같은 파일을 선택하세요." : "");
     $("frm").querySelector("h2").after(summary);
+    const deviceSpend = new Map(S.spend.map(x => [x.id, x]));
+    if (S.spend.some(x => !core.validRefundLink(deviceSpend, x.id, x)))
+      summary.textContent += " 이 기기에 잘못 연결된 환불이 있습니다. 불러온 뒤 원거래를 확인해 주세요.";
     const mergeSummary = summary.textContent;
     if (checkpoint !== null && commitLocalBackup)
       summary.textContent += " 기존 복구 원본이 현재 기록으로 교체됩니다. 보관하려면 취소 후 원본을 내보내세요.";
@@ -2633,6 +2722,7 @@ if (window.HARU_BETA_OK) {
             [
               { k: "amt", l: "금액 (원)", t: "number", req: 1 },
               { k: "memo", l: "쓴 곳" },
+              ...(cHid().includes("money") ? [] : [scopeField]),
             ],
             { memo: name },
             (o) => {
@@ -2641,7 +2731,7 @@ if (window.HARU_BETA_OK) {
                 toast("금액을 숫자로 적어 주세요.");
                 return false;
               }
-              return put("spend", nid(), { date: today, at: Date.now(), amt: a, memo: (o.memo || "").trim() });
+              return put("spend", nid(), { date: today, at: Date.now(), amt: a, budgetScope: o.budgetScope || "daily", memo: (o.memo || "").trim() });
             },
           ),
         );
@@ -4094,9 +4184,10 @@ if (window.HARU_BETA_OK) {
     ["tm", "공부·타이머"],
     ["plans", "오늘 일정"],
     ["spend", "오늘 쓴 돈"],
+    ["money", "돈 관리"],
     ["past", "지난 오늘"],
   ];
-  const DEFH = ["alm", "tm", "wk", "zbb", "zfb", "ztn", "zgf", "zsx", "zns", "zpt", "zph", "zpw", "zpg", "zpm", "zpl", "zqt", "zqw", "zqq", "zrw", "zrt", "zrx"],
+  const DEFH = ["money", "alm", "tm", "wk", "zbb", "zfb", "ztn", "zgf", "zsx", "zns", "zpt", "zph", "zpw", "zpg", "zpm", "zpl", "zqt", "zqw", "zqq", "zrw", "zrt", "zrx"],
     TH = () => document.documentElement.getAttribute("data-th") || "";
   const REC = {
     plant: { s: ["zrw", "zrt", "zrx"], o: ["luck", "zrw", "zrt", "zrx", "plans", "umb", "dd", "comp", "goal", "menu", "spend", "past"] },
@@ -4159,6 +4250,7 @@ if (window.HARU_BETA_OK) {
       "comp",
       "plans",
       "spend",
+      "money",
       "luck",
       "umb",
       "dd",
@@ -4220,6 +4312,7 @@ if (window.HARU_BETA_OK) {
       comp: "오늘 한 줄",
       menu: "메뉴 추천",
       spend: "오늘 쓴 돈",
+      money: "돈 관리",
       tm: "공부·타이머",
       past: "지난 오늘",
     };
@@ -4229,6 +4322,7 @@ if (window.HARU_BETA_OK) {
     const r = [...s];
     CORD.forEach((k, i) => {
       if (r.includes(k)) return;
+      if (k === "money") { r.splice(r.indexOf("spend") + 1, 0, k); return; }
       const nx = CORD.slice(i + 1).find((x) => r.includes(x));
       nx ? r.splice(r.indexOf(nx), 0, k) : r.push(k);
     });
@@ -4238,7 +4332,7 @@ if (window.HARU_BETA_OK) {
   const cList = () => {
     const H = cHid(),
       O = cOrd();
-    return O.map(
+    return '<p class="sub">카드 보이기 설정은 테마별로 저장됩니다.</p>' + O.map(
       (k, i) =>
         `<div class="kr"><span>${CN[k]}</span><button type="button" data-cmv="${k}" data-dir="-1" aria-label="${CN[k]} 위로" ${i ? "" : "disabled"}>↑</button><button type="button" data-cmv="${k}" data-dir="1" aria-label="${CN[k]} 아래로" ${i < O.length - 1 ? "" : "disabled"}>↓</button>${k === "comp" ? '<span class="sub">항상</span>' : `<button type="button" data-cd="${k}" aria-pressed="${!H.includes(k)}" aria-label="${CN[k]} 보이기">${H.includes(k) ? "숨김" : "보임"}</button>`}</div>`,
     ).join("");
@@ -4254,6 +4348,9 @@ if (window.HARU_BETA_OK) {
       const e = cBox(k);
       if (e) e.style.order = i * 2;
     });
+    $("quickScope").hidden = H.includes("money");
+    if ($("quickScope").hidden) $("quickScope").value = "daily";
+    else renderMoney();
     if ($("due")) $("due").style.order = O.indexOf("past") * 2 - 1;
     const tr = $("trecs") && $("trecs").closest(".card");
     if (tr) tr.style.order = O.indexOf("comp") * 2 + 1;

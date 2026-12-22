@@ -1349,9 +1349,31 @@ kbd {
   }
 }
 
-:root { --journal-build: g3; }
+:root { --journal-build: v070a-budget1; }
 .betaNotice { position: sticky; top: 0; z-index: 9999; background: #754a16; color: white; text-align: center; padding: 5px; font-size: 12px; }
 .recovery { gap: 10px; padding-block: 12px; border-block: 1px solid var(--line); }
 .recovery .row { flex-wrap: wrap; }
 .recovery[hidden] { display: none; }
 #buildWarning { padding: 1rem; }
+#money table {
+  width: 100%;
+  table-layout: fixed;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#money th:first-child { width: 24%; text-align: left; }
+#money th, #money td { padding: 6px 0; }
+#money tbody tr:nth-child(4) { font-weight: bold; }
+#money summary { padding: 12px 0; cursor: pointer; }
+#moneyRows p { overflow-wrap: anywhere; }
+#quickScope { width: auto; }
+#frm label:has(#f-refundOf) { min-width: 0; }
+#f-refundOf { max-width: 100%; }
+.money-budget {
+  margin: 8px 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.money-over { color: var(--red); }

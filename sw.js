@@ -1,7 +1,7 @@
 importScripts("./beta-config.js");
 if (!HARU_BETA_ALLOWED(location) || new URL(self.registration.scope).pathname !== "/") throw new Error("Beta host required");
 // 오늘 하루 - 오프라인에서도 열리도록 화면 파일을 보관합니다. 기록 자체는 휴대폰 저장소(IndexedDB)에 있습니다.
-const C = "haru-beta-20261222-v060g3";
+const C = "haru-beta-20261222-v070a-budget1";
 const CORE = [
   "./",
   "./index.html",

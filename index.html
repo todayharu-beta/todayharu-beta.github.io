@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko" data-build="g3">
+<html lang="ko" data-build="v070a-budget1">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -311,10 +311,19 @@
                   aria-label="쓴 곳"
                   style="flex:2 1 160px"
                 />
+                <select id="quickScope" hidden aria-label="지출 예산 범위"><option value="daily">일상</option><option value="special">특별</option></select>
                 <button class="go">적기</button>
               </div>
               <div id="splist"></div>
             </form>
+            <section class="card col" id="money" hidden>
+              <div class="row sp"><h2>돈 관리</h2><button type="button" class="go" id="moneyAdd">거래 추가</button></div>
+              <label>조회할 달<input id="moneyMonth" type="month"></label>
+              <div id="moneyReport"></div>
+              <div id="moneyBudgets" hidden></div>
+              <button type="button" id="moneyBudgetEdit">월 예산 설정</button>
+              <details><summary>거래 내역 <span id="moneyCount"></span></summary><div id="moneyRows"></div></details>
+            </section>
             <div class="card col" id="umb"></div>
             <div class="card col" id="dd"></div>
             <div class="card col" id="zhs" hidden></div>

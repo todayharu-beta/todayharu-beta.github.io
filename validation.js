@@ -72,4 +72,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["validation"] = "g3";
+(self.haruBuilds ??= {})["validation"] = "v070a-budget1";

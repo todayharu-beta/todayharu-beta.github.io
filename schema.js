@@ -31,4 +31,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["schema"] = "g3";
+(self.haruBuilds ??= {})["schema"] = "v070a-budget1";
