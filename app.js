@@ -1,4 +1,4 @@
-window.HARU_BETA_OK = window.haruReady === true && document.documentElement.dataset.build === "v070b";
+window.HARU_BETA_OK = window.haruReady === true && document.documentElement.dataset.build === "v0701";
 if (!window.HARU_BETA_OK && document.getElementById("buildWarning")) {
   document.getElementById("buildWarning").hidden = false;
 } else if (!window.HARU_BETA_OK) {
@@ -839,6 +839,70 @@ if (window.HARU_BETA_OK) {
     }
   }
 
+  const moneyLabels = { income: "수입", expense: "지출", refund: "환불", net: "순지출", daily: "일상", special: "특별" };
+  function previewLife(title, lines) {
+    const selected = new Set(lines.keys());
+    function buildSummary() {
+      return selected.size ? [title, ...lines.filter((_, i) => selected.has(i))].join("\n") : "";
+    }
+    let generated = buildSummary();
+    form("오늘 한 줄에 넣기", [
+      { k: "summary", l: "미리보기 · 수정 후 덧붙이고 오늘 한 줄에서 저장하세요.", t: "area", r: 7, req: true }
+    ], { summary: generated }, ({ summary }) => {
+      const field = $("text");
+      const next = field.value ? field.value + "\n" + summary : summary;
+      if (summary && ("\n" + field.value + "\n").includes("\n" + summary + "\n")) {
+        $("lifeError").textContent = "같은 요약이 이미 오늘 한 줄에 있어요.";
+        return false;
+      }
+      if (!summary || next.length > field.maxLength) {
+        $("lifeError").textContent = summary ? `기존 글을 포함해 ${next.length - field.maxLength}자 초과했어요. 그만큼 줄여 주세요.` : "내용을 입력해 주세요.";
+        return false;
+      }
+      field.value = next;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      $("dlg").addEventListener("close", () => {
+        field.focus();
+        field.scrollIntoView({ block: "center" });
+      }, { once: true });
+    });
+    const preview = $("f-summary");
+    preview.parentElement.insertAdjacentHTML("beforebegin",
+      '<div id="lifeLines" class="life-options" role="group" aria-label="넣을 항목">' +
+      lines.map((line, i) => `<button type="button" data-line="${i}" aria-pressed="true">✓ ${esc(line)}</button>`).join("") + "</div>");
+    $("lifeLines").onclick = e => {
+      const button = e.target.closest("button");
+      if (!button) return;
+      if (preview.value !== generated && !confirm("선택을 바꾸면 수정한 미리보기가 초기화돼요. 바꿀까요?")) return;
+      const i = Number(button.dataset.line);
+      if (!selected.delete(i)) selected.add(i);
+      button.setAttribute("aria-pressed", String(selected.has(i)));
+      button.textContent = (selected.has(i) ? "✓ " : "") + lines[i];
+      preview.value = generated = buildSummary();
+      $("lifeError").textContent = "";
+    };
+    $("frm").querySelector(".go").textContent = "덧붙이기";
+    $("f-summary").insertAdjacentHTML("afterend", '<span id="lifeError" role="alert"></span>');
+  }
+  $("moneyNote").onclick = () => {
+    const month = $("moneyMonth").value;
+    if (!month) return toast("조회할 달을 선택해 주세요.");
+    if (!S.spend.some(row => row.date.startsWith(month + "-"))) return toast("선택한 달에 거래가 없어요.");
+    const totals = core.moneyMonth(S.spend, month);
+    previewLife("[" + month + " 돈 관리]", Object.entries(moneyLabels)
+      .map(([key, label]) => label + " " + won(totals[key])));
+  };
+  $("dietNote").onclick = () => {
+    const date = $("mealDate").value;
+    if (!core.backupDay(date)) return toast("기준일을 선택해 주세요.");
+    const days = core.mealWeek(date);
+    const lines = days.flatMap(day => core.mealSlots.flatMap(slot => S.meals
+      .filter(row => row.date === day && row.slot === slot)
+      .map(row => day.slice(5) + " " + slot + " " + row.menu)));
+    if (!lines.length) return toast("이번 주에 입력한 식단이 없어요.");
+    previewLife("[" + days[0] + " ~ " + days[6] + " 식단]", lines);
+  };
+
   function renderDiet() {
     const picker = $("mealDate");
     const valid = core.backupDay(picker.value);
@@ -896,7 +960,7 @@ if (window.HARU_BETA_OK) {
     $("moneyMonth").value = month;
     const prev = core.previousMonth(month);
     const current = core.moneyMonth(S.spend, month), last = core.moneyMonth(S.spend, prev);
-    const labels = { income: "수입", expense: "지출", refund: "환불", net: "순지출", daily: "일상", special: "특별" };
+    const labels = moneyLabels;
     $("moneyReport").innerHTML = `<table><thead><tr><th>구분</th><th>${month}</th><th>${prev}</th></tr></thead>
       <tbody>${Object.entries(labels).map(([key, label]) =>
         `<tr><th scope="row">${label}</th><td>${won(current[key])}</td><td>${won(last[key])}</td></tr>`).join("")}</tbody></table>
@@ -4418,10 +4482,41 @@ if (window.HARU_BETA_OK) {
     return r;
   };
   const cBox = (k) => (k === "luck" ? $("fortune") : k === "comp" ? $("comp") : cEl(k));
+  const lifeKeys = ["money", "diet"];
+  function chooseLife() {
+    const selected = new Set();
+    form("생활 기능을 켤까요?", [], {}, async () => {
+      if (!selected.size) return true;
+      return put("prefs", tk("cshow"), { v: [...new Set([...cShow(), ...selected])] });
+    });
+    $("frm").querySelector("h2").insertAdjacentHTML("afterend",
+      '<p class="sub">현재 테마에 표시할 카드를 골라 주세요. 테마를 바꾸면 다시 골라야 해요. 나중에 카드 순서·보이기에서 바꿀 수 있어요.</p><div class="life-options" id="lifeChoices"></div>');
+    for (const key of lifeKeys) {
+      const button = document.createElement("button");
+      button.type = "button";
+      const update = () => {
+        button.setAttribute("aria-pressed", String(selected.has(key)));
+        button.textContent = CN[key] + (selected.has(key) ? " 켜짐" : " 꺼짐");
+      };
+      button.onclick = () => {
+        if (selected.has(key)) selected.delete(key);
+        else selected.add(key);
+        update();
+      };
+      update();
+      $("lifeChoices").append(button);
+    }
+    $("formCancel").textContent = "건너뛰기";
+    $("frm").querySelector(".go").textContent = "선택 적용";
+  }
   const cList = () => {
     const H = cHid(),
       O = cOrd();
-    return '<p class="sub">카드 보이기 설정은 테마별로 저장됩니다.</p>' + O.map(
+    const options = lifeKeys.map(k =>
+      `<button type="button" data-cd="${k}" aria-pressed="${!H.includes(k)}">${CN[k]} · ${H.includes(k) ? "숨김" : "보임"}</button>`
+    ).join("");
+    return `<h3>생활 기능</h3><div class="life-options">${options}</div>
+      <p class="sub">테마별로 표시하며 숨겨도 기록은 남아요.</p><h3>전체 카드 순서·보이기</h3>` + O.map(
       (k, i) =>
         `<div class="kr"><span>${CN[k]}</span><button type="button" data-cmv="${k}" data-dir="-1" aria-label="${CN[k]} 위로" ${i ? "" : "disabled"}>↑</button><button type="button" data-cmv="${k}" data-dir="1" aria-label="${CN[k]} 아래로" ${i < O.length - 1 ? "" : "disabled"}>↓</button>${k === "comp" ? '<span class="sub">항상</span>' : `<button type="button" data-cd="${k}" aria-pressed="${!H.includes(k)}" aria-label="${CN[k]} 보이기">${H.includes(k) ? "숨김" : "보임"}</button>`}</div>`,
     ).join("");
@@ -8621,9 +8716,9 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
   route();
   /* 로그인 없이 쓸 때: 이 기기의 브라우저(IndexedDB)에 저장 */
   async function local() {
-    let d;
+    let d, firstRun = false;
     try {
-      d = await core.openDatabase();
+      d = await core.openDatabase(() => { firstRun = true; });
     } catch (_) {
       note("이 브라우저에서는 기록을 저장할 수 없습니다. 크롬에서 열어 주세요.");
       return;
@@ -8741,6 +8836,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
     if (typeof bgSet === "function") bgSet();
     rComp();
     draw();
+    if (firstRun) chooseLife();
   }
   (async () => {
     if (window.HARU_BETA_OK || !window.claude || !claude.use) {

@@ -182,4 +182,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["backup"] = "v070b";
+(self.haruBuilds ??= {})["backup"] = "v0701";

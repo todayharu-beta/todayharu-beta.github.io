@@ -1349,7 +1349,7 @@ kbd {
   }
 }
 
-:root { --journal-build: v070b; }
+:root { --journal-build: v0701; }
 .betaNotice { position: sticky; top: 0; z-index: 9999; background: #754a16; color: white; text-align: center; padding: 5px; font-size: 12px; }
 .recovery { gap: 10px; padding-block: 12px; border-block: 1px solid var(--line); }
 .recovery .row { flex-wrap: wrap; }
@@ -1396,3 +1396,6 @@ kbd {
 #mealWeek button { padding: 5px 2px; width: 100%; font-size: inherit; }
 #foodRows button { text-align: left; display: block; width: 100%; }
 #mealWeek > div { min-width: 0; }
+
+.life-options { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 10px; }
+.life-options button[aria-pressed="true"] { font-weight: 700; border-color: currentColor; }

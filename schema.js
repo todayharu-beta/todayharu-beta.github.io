@@ -32,4 +32,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["schema"] = "v070b";
+(self.haruBuilds ??= {})["schema"] = "v0701";

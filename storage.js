@@ -2,10 +2,11 @@ if (window.HARU_BETA_OK) {
   (() => {
     const core = window.HaruCore;
     const { S, versions, dbName, collections, registeredKey, recoveryKey, backupPhotoId } = core;
-    core.openDatabase = () =>
+    core.openDatabase = (onCreate) =>
       new Promise((ok, no) => {
         const q = indexedDB.open(dbName, versions.db);
-        q.onupgradeneeded = () => {
+        q.onupgradeneeded = event => {
+          if (event.oldVersion === 0) onCreate?.();
           if (!q.result.objectStoreNames.contains("kv")) q.result.createObjectStore("kv");
         };
         q.onsuccess = () => ok(q.result);
@@ -211,4 +212,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["storage"] = "v070b";
+(self.haruBuilds ??= {})["storage"] = "v0701";

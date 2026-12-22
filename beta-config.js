@@ -4,4 +4,4 @@ self.HARU_BETA_ALLOWED = function(loc) {
  return loc.hostname !== "todayharu-app.github.io" && self.HARU_BETA_HOSTS.includes(loc.hostname) && (loc.protocol === "https:" || ["localhost","127.0.0.1"].includes(loc.hostname));
 };
 
-(self.haruBuilds ??= {})["beta-config"] = "v070b";
+(self.haruBuilds ??= {})["beta-config"] = "v0701";

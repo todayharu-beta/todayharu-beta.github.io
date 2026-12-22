@@ -95,4 +95,4 @@ if (window.HARU_BETA_OK) {
   })();
 }
 
-(self.haruBuilds ??= {})["validation"] = "v070b";
+(self.haruBuilds ??= {})["validation"] = "v0701";

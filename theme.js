@@ -10,4 +10,4 @@ if (window.HARU_BETA_OK) {
 
 }
 
-(self.haruBuilds ??= {})["theme"] = "v070b";
+(self.haruBuilds ??= {})["theme"] = "v0701";

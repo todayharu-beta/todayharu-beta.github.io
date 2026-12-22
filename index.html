@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko" data-build="v070b">
+<html lang="ko" data-build="v0701">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -321,6 +321,7 @@
               <label>주간 식단 기준일<input type="date" id="mealDate" min="1000-01-01" max="9999-12-31"></label>
               <p class="sub">빈칸을 눌러 메뉴를 적고, 메뉴를 눌러 고치거나 지워요.</p>
               <div id="mealWeek"></div>
+              <button type="button" id="dietNote">주간 식단 기록에 넣기</button>
               <div class="row sp"><h3>냉장고</h3><button type="button" class="go" id="foodAdd">재료 추가</button></div>
               <p class="sub">소비기한이 지난 재료와 3일 이내인 재료를 표시해요.</p>
               <div class="col" id="foodRows"></div>
@@ -329,6 +330,7 @@
               <div class="row sp"><h2>돈 관리</h2><button type="button" class="go" id="moneyAdd">거래 추가</button></div>
               <label>조회할 달<input id="moneyMonth" type="month"></label>
               <div id="moneyReport"></div>
+              <button type="button" id="moneyNote">월별 요약 기록에 넣기</button>
               <div id="moneyBudgets" hidden></div>
               <button type="button" id="moneyBudgetEdit">월 예산 설정</button>
               <details><summary>거래 내역 <span id="moneyCount"></span></summary><div id="moneyRows"></div></details>
